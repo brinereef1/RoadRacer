@@ -390,7 +390,7 @@ MonoBehaviour:
   hoodEuler: {x: 5, y: 0, z: 0}
   insideOffset: {x: 0, y: 1.34, z: -0.13}
   insideEuler: {x: 3, y: 0, z: 0}
-  enableCameraRoll: 0
+  enableCameraRoll: 1
   maxCameraRoll: 4
 --- !u!1 &410087039
 GameObject:
@@ -595,12 +595,23 @@ MonoBehaviour:
   snapAnchor: 2
   baseSpeedKmph: 40
   topSpeedKmph: 100
-  accelerationKmph: 25
   decelerationKmph: 35
   brakeDecelerationKmph: 60
   throttleKey: 273
   brakeKey: 274
+  idleRpm: 1000
+  redlineRpm: 7000
+  shiftUpRpm: 6200
+  shiftDownRpm: 3000
+  maxAccelerationKmph: 28
+  torqueCurve:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
   gearCount: 5
+  gearStep: 1.4
   shiftDuration: 0.25
   shiftTiltAngle: 2.5
   shiftTiltRecoverSpeed: 25
@@ -672,6 +683,72 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1300435153
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1300435155}
+  - component: {fileID: 1300435154}
+  m_Layer: 0
+  m_Name: TrafficSpawner
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1300435154
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1300435153}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9eda485e6681beb4a9523a8c9af82ccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  trafficPrefabs:
+  - {fileID: 2909873343149645847, guid: a8b164fbd7179c64eaac2958a1de41a2, type: 3}
+  - {fileID: 9082982574066265206, guid: 2990c756db0fb5742a3ee549d6b546d9, type: 3}
+  - {fileID: 3626400574702385749, guid: 32ad96239642f164a8bd3e626e133f82, type: 3}
+  - {fileID: 5149249173418038984, guid: 7774765329424e742af0fed566594b71, type: 3}
+  - {fileID: 297659083902744130, guid: 712487b77e8538c44aae2fe8c88f244d, type: 3}
+  - {fileID: 4235598595313515051, guid: ff39fc4a3bd3ee54db1c00a0896a19a6, type: 3}
+  - {fileID: 5158188568396961467, guid: 954920092c4d9204ebbf00502ccd26e4, type: 3}
+  - {fileID: 3762365110683310266, guid: 4803b7ed62b6ffd49803f88cad4d01ec, type: 3}
+  - {fileID: 2119734388107150814, guid: 08b86edb92bcec043839db21eb66f3de, type: 3}
+  - {fileID: 3220050636917867877, guid: 94488eef480fe6e4b81d1c3794e522fc, type: 3}
+  - {fileID: 8597858618129507974, guid: c3abb3faa3b2c514483141298a079931, type: 3}
+  - {fileID: 8041845472225106855, guid: 2769a4e85e7f8cb4c8e5abbb8d384a72, type: 3}
+  - {fileID: 4671860573713437897, guid: 9067a8c8f1c4214409eedda46206e870, type: 3}
+  target: {fileID: 1146828689}
+  spawnAheadDistance: 80
+  despawnBehindDistance: 20
+  spawnGapZ: {x: 15, y: 35}
+  minLaneGapZ: 12
+  trafficSpeedKmph: {x: 20, y: 55}
+  spawnY: 0
+  facingYaw: 0
+--- !u!4 &1300435155
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1300435153}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -4.18177, y: -0.05, z: 0.2937}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -809,3 +886,4 @@ SceneRoots:
   - {fileID: 40171904}
   - {fileID: 4749436571475030561}
   - {fileID: 1273846590}
+  - {fileID: 1300435155}

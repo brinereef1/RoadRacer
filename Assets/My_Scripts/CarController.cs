@@ -92,6 +92,17 @@ public class CarController : MonoBehaviour
     public int CurrentGear => currentGear;
     public bool IsShifting => shiftTimer > 0f;
 
+    // Lane geometry for traffic / other systems (computed from serialized fields).
+    public int LaneCount => laneCount;
+    public float LaneWidth => laneWidth;
+
+    public float GetLaneCenterX(int lane)
+    {
+        float halfRoad = (laneCount * laneWidth) * 0.5f;
+        float minLaneX = -halfRoad + laneWidth * 0.5f;
+        return minLaneX + lane * laneWidth;
+    }
+
     [Header("Steering")]
     [Tooltip("Sideways speed while steering (world units per second).")]
     [SerializeField] private float steerSpeed = 8f;
