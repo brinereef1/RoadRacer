@@ -22,12 +22,61 @@ public class CarController : MonoBehaviour
     [Tooltip("Where the subdivision grid is anchored when snapping.")]
     [SerializeField] private SnapAnchor snapAnchor = SnapAnchor.World;
 
+    [Header("Forward Motion")]
+    [Tooltip("Cruising speed with no throttle (km/h).")]
+    [SerializeField] private float baseSpeedKmph = 40f;
+
+    [Tooltip("Top speed reached while holding the throttle (km/h).")]
+    [SerializeField] private float topSpeedKmph = 100f;
+
+    [Tooltip("How fast speed builds while accelerating (km/h per second).")]
+    [SerializeField] private float accelerationKmph = 25f;
+
+    [Tooltip("How fast speed bleeds back to cruising when off throttle (km/h per second).")]
+    [SerializeField] private float decelerationKmph = 35f;
+
+    [Tooltip("How fast the brake slows the car (km/h per second). Never goes below base speed.")]
+    [SerializeField] private float brakeDecelerationKmph = 60f;
+
+    [Tooltip("Key that applies throttle.")]
+    [SerializeField] private KeyCode throttleKey = KeyCode.UpArrow;
+
+    [Tooltip("Key that applies the brake (won't slow below base speed).")]
+    [SerializeField] private KeyCode brakeKey = KeyCode.DownArrow;
+
+    [Header("Gears")]
+    [Tooltip("Number of gears spread across the speed range.")]
+    [SerializeField] private int gearCount = 5;
+
+    [Tooltip("Pause in acceleration during a gear shift (seconds).")]
+    [SerializeField] private float shiftDuration = 0.25f;
+
+    [Tooltip("Sudden X tilt (pitch) of the body kicked in on each gear shift (degrees).")]
+    [SerializeField] private float shiftTiltAngle = 2.5f;
+
+    [Tooltip("How fast the shift pitch settles back to level (degrees per second).")]
+    [SerializeField] private float shiftTiltRecoverSpeed = 25f;
+
+    private const float KmphToUnits = 1000f / 3600f; // km/h -> m/s (1 unit = 1 m)
+    private float currentSpeedKmph;
+    private int currentGear = 1;
+    private float shiftTimer;
+    private float currentPitch; // transient X tilt from gear shifts
+
+    // Exposed for UI / debugging.
+    public float CurrentSpeedKmph => currentSpeedKmph;
+    public int CurrentGear => currentGear;
+    public bool IsShifting => shiftTimer > 0f;
+
     [Header("Steering")]
     [Tooltip("Sideways speed while steering (world units per second).")]
     [SerializeField] private float steerSpeed = 8f;
 
     [Tooltip("Smoothing time toward the target position. 0 = instant, higher = floatier.")]
     [SerializeField] private float smoothing = 0.08f;
+
+    [Tooltip("Hold longer than this (seconds) and releasing snaps to the lane center instead of the nearest subdivision.")]
+    [SerializeField] private float longPressThreshold = 0.4f;
 
     [Header("Body Lean")]
     [Tooltip("Car body to tilt on its Z axis while turning. Leave empty to use this transform.")]
@@ -72,6 +121,7 @@ public class CarController : MonoBehaviour
     private float steerTarget;     // free analog target the car eases toward
     private float currentVelocity; // for SmoothDamp
     private bool wasSteering;      // input state last frame
+    private float pressDuration;   // how long the current steer has been held
 
     private Quaternion bodyBaseRotation;
     private Quaternion carBaseRotation;
@@ -106,6 +156,8 @@ public class CarController : MonoBehaviour
 
         steerTarget = Mathf.Clamp(transform.position.x, minX, maxX);
 
+        currentSpeedKmph = baseSpeedKmph;
+
         carBaseRotation = transform.localRotation;
         if (carBody == null) carBody = transform;
         bodyBaseRotation = carBody.localRotation;
@@ -123,16 +175,23 @@ public class CarController : MonoBehaviour
             // Hold to steer: smooth analog movement, clamped to the road edges.
             steerTarget += input * steerSpeed * Time.deltaTime;
             steerTarget = Mathf.Clamp(steerTarget, minX, maxX);
+            pressDuration += Time.deltaTime;
         }
         else if (wasSteering)
         {
-            // On release, lock the target to the nearest subdivision once so it
-            // can't flip as the car glides past midpoints.
-            steerTarget = SnapToSubdivision(steerTarget);
+            // On release: a long press settles on the lane center, a quick tap on
+            // the nearest subdivision. Locked once so it can't flip mid-glide.
+            steerTarget = (pressDuration >= longPressThreshold)
+                ? SnapToLaneCenter(steerTarget)
+                : SnapToSubdivision(steerTarget);
+            pressDuration = 0f;
         }
+
+        float forwardSpeed = UpdateSpeed();
 
         Vector3 pos = transform.position;
         pos.x = Mathf.SmoothDamp(pos.x, steerTarget, ref currentVelocity, smoothing);
+        pos.z += forwardSpeed * Time.deltaTime;
         transform.position = pos;
 
         // Don't rotate when pinned against a road edge and still pushing into it (no real turn).
@@ -168,15 +227,18 @@ public class CarController : MonoBehaviour
         float yawSpeed = (input != 0f) ? yawInSpeed : yawOutSpeed;
         currentYaw = Mathf.MoveTowards(currentYaw, input * maxYawAngle, yawSpeed * Time.deltaTime);
 
+        // Decay the gear-shift pitch jolt back to level.
+        currentPitch = Mathf.MoveTowards(currentPitch, 0f, shiftTiltRecoverSpeed * Time.deltaTime);
+
         if (carBody == transform)
         {
-            // No separate body assigned: combine yaw and lean on the root.
-            transform.localRotation = carBaseRotation * Quaternion.Euler(0f, currentYaw, currentTilt);
+            // No separate body assigned: combine pitch, yaw and lean on the root.
+            transform.localRotation = carBaseRotation * Quaternion.Euler(currentPitch, currentYaw, currentTilt);
         }
         else
         {
             transform.localRotation = carBaseRotation * Quaternion.Euler(0f, currentYaw, 0f);
-            carBody.localRotation = bodyBaseRotation * Quaternion.Euler(0f, 0f, currentTilt);
+            carBody.localRotation = bodyBaseRotation * Quaternion.Euler(currentPitch, 0f, currentTilt);
         }
     }
 
@@ -188,10 +250,79 @@ public class CarController : MonoBehaviour
         return input;
     }
 
+    // Handles throttle, gear shifts, and returns the forward speed in world units/sec.
+    private float UpdateSpeed()
+    {
+        bool throttle = Input.GetKey(throttleKey);
+        bool brake = Input.GetKey(brakeKey);
+
+        if (brake)
+        {
+            // Brake slows toward the base speed but never below it.
+            currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, brakeDecelerationKmph * Time.deltaTime);
+            shiftTimer = 0f;
+            currentGear = GearFromSpeed(currentSpeedKmph);
+        }
+        else if (throttle)
+        {
+            if (shiftTimer > 0f)
+            {
+                // Mid-shift: hold speed so acceleration visibly pauses.
+                shiftTimer -= Time.deltaTime;
+            }
+            else
+            {
+                currentSpeedKmph += accelerationKmph * Time.deltaTime;
+                currentSpeedKmph = Mathf.Min(currentSpeedKmph, topSpeedKmph);
+
+                // Crossing into a higher gear triggers a brief shift pause at the boundary.
+                int gear = GearFromSpeed(currentSpeedKmph);
+                if (gear > currentGear)
+                {
+                    currentGear = gear;
+                    currentSpeedKmph = GearLowerBound(gear);
+                    shiftTimer = shiftDuration;
+                    currentPitch = shiftTiltAngle; // sudden jolt on shift
+                }
+            }
+        }
+        else
+        {
+            // Off throttle: ease back down to the cruising speed.
+            currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, decelerationKmph * Time.deltaTime);
+            shiftTimer = 0f;
+            currentGear = GearFromSpeed(currentSpeedKmph);
+        }
+
+        return currentSpeedKmph * KmphToUnits;
+    }
+
+    private int GearFromSpeed(float speedKmph)
+    {
+        if (gearCount < 1) gearCount = 1;
+        float gearSize = (topSpeedKmph - baseSpeedKmph) / gearCount;
+        if (gearSize <= 0f) return 1;
+        int gear = Mathf.FloorToInt((speedKmph - baseSpeedKmph) / gearSize) + 1;
+        return Mathf.Clamp(gear, 1, gearCount);
+    }
+
+    private float GearLowerBound(int gear)
+    {
+        float gearSize = (topSpeedKmph - baseSpeedKmph) / gearCount;
+        return baseSpeedKmph + (gear - 1) * gearSize;
+    }
+
     // Finds the nearest subdivision point on the grid (anchored per snapAnchor), then clamps to bounds.
     private float SnapToSubdivision(float x)
     {
         float snapped = anchorX + Mathf.Round((x - anchorX) / subdivisionStep) * subdivisionStep;
+        return Mathf.Clamp(snapped, minX, maxX);
+    }
+
+    // Finds the nearest lane center. minX is the leftmost lane center; lanes are laneWidth apart.
+    private float SnapToLaneCenter(float x)
+    {
+        float snapped = minX + Mathf.Round((x - minX) / laneWidth) * laneWidth;
         return Mathf.Clamp(snapped, minX, maxX);
     }
 }

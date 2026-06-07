@@ -26,7 +26,10 @@ public class CameraFollow : MonoBehaviour
     [Header("Follow View")]
     [SerializeField] private bool followX = true;
     [SerializeField] private bool followY = false;
-    [SerializeField] private bool followZ = false;
+    [SerializeField] private bool followZ = true;
+
+    [Tooltip("Lock the forward (Z) follow exactly to the car so framing doesn't drift, while X/Y stay smooth.")]
+    [SerializeField] private bool lockForwardZ = true;
 
     [Header("Hood View (local offset from car)")]
     [SerializeField] private Vector3 hoodOffset = new Vector3(0f, 1f, 1.8f);
@@ -90,7 +93,12 @@ public class CameraFollow : MonoBehaviour
         }
         else if (smoothing > 0f)
         {
-            transform.position = Vector3.SmoothDamp(transform.position, desiredPos, ref positionVelocity, smoothing);
+            Vector3 smoothed = Vector3.SmoothDamp(transform.position, desiredPos, ref positionVelocity, smoothing);
+
+            // Lock forward so constant forward speed doesn't leave the camera lagging behind.
+            if (lockForwardZ && followZ) smoothed.z = desiredPos.z;
+
+            transform.position = smoothed;
             transform.rotation = Quaternion.Slerp(transform.rotation, desiredRot, 1f - Mathf.Exp(-Time.deltaTime / smoothing));
         }
         else

@@ -384,7 +384,8 @@ MonoBehaviour:
   smoothing: 0.12
   followX: 1
   followY: 0
-  followZ: 0
+  followZ: 1
+  lockForwardZ: 1
   hoodOffset: {x: 0, y: 2, z: 0}
   hoodEuler: {x: 5, y: 0, z: 0}
   insideOffset: {x: 0, y: 1.34, z: -0.13}
@@ -591,16 +592,28 @@ MonoBehaviour:
   laneCount: 4
   laneWidth: 3
   subdivisionsPerLane: 4
-  snapAnchor: 0
+  snapAnchor: 2
+  baseSpeedKmph: 40
+  topSpeedKmph: 100
+  accelerationKmph: 25
+  decelerationKmph: 35
+  brakeDecelerationKmph: 60
+  throttleKey: 273
+  brakeKey: 274
+  gearCount: 5
+  shiftDuration: 0.25
+  shiftTiltAngle: 2.5
+  shiftTiltRecoverSpeed: 25
   steerSpeed: 8
   smoothing: 0.08
+  longPressThreshold: 0.4
   carBody: {fileID: 1176861043}
   maxTiltAngle: 10
   tiltInSpeed: 25
   tiltOutSpeed: 40
-  maxYawAngle: 18
+  maxYawAngle: 9
   yawInSpeed: 30
-  yawOutSpeed: 35
+  yawOutSpeed: 55
   frontLeftWheel: {fileID: 496992527}
   frontRightWheel: {fileID: 1027699404}
   maxWheelSteerAngle: 25
@@ -615,6 +628,55 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6122717731796802487, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
   m_PrefabInstance: {fileID: 1884289777}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1273846588
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1273846590}
+  - component: {fileID: 1273846589}
+  m_Layer: 0
+  m_Name: RoadSpawner
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1273846589
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1273846588}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ba0350df747b6d4da8e424d777e7b4c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  roadPrefab: {fileID: 2097314007952753413, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+  target: {fileID: 1146828689}
+  segmentLength: 0
+  segmentsAhead: 4
+  segmentsBehind: 2
+--- !u!4 &1273846590
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1273846588}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1884289777
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -675,6 +737,67 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1146828688}
   m_SourcePrefab: {fileID: 100100000, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
+--- !u!1001 &4749436571475030561
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2097314007952753413, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_Name
+      value: RoadPrefab
+      objectReference: {fileID: 0}
+    - target: {fileID: 2097314007952753413, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.03
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 15.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -3.7493994e-33
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -6.123234e-17
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 6.123234e-17
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6953900205156537583, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6bc951ffc785af149a55bc96106b728e, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -684,3 +807,5 @@ SceneRoots:
   - {fileID: 832575519}
   - {fileID: 1884289777}
   - {fileID: 40171904}
+  - {fileID: 4749436571475030561}
+  - {fileID: 1273846590}
