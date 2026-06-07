@@ -29,9 +29,6 @@ public class CarController : MonoBehaviour
     [Tooltip("Top speed reached while holding the throttle (km/h).")]
     [SerializeField] private float topSpeedKmph = 100f;
 
-    [Tooltip("How fast speed builds while accelerating (km/h per second).")]
-    [SerializeField] private float accelerationKmph = 25f;
-
     [Tooltip("How fast speed bleeds back to cruising when off throttle (km/h per second).")]
     [SerializeField] private float decelerationKmph = 35f;
 
@@ -44,12 +41,34 @@ public class CarController : MonoBehaviour
     [Tooltip("Key that applies the brake (won't slow below base speed).")]
     [SerializeField] private KeyCode brakeKey = KeyCode.DownArrow;
 
+    [Header("Engine / RPM")]
+    [Tooltip("Engine RPM at idle.")]
+    [SerializeField] private float idleRpm = 1000f;
+
+    [Tooltip("Maximum engine RPM (redline).")]
+    [SerializeField] private float redlineRpm = 7000f;
+
+    [Tooltip("RPM threshold to trigger an upshift.")]
+    [SerializeField] private float shiftUpRpm = 6200f;
+
+    [Tooltip("RPM threshold to trigger a downshift.")]
+    [SerializeField] private float shiftDownRpm = 3000f;
+
+    [Tooltip("Peak acceleration in 1st gear at max torque (km/h per second).")]
+    [SerializeField] private float maxAccelerationKmph = 28f;
+
+    [Tooltip("Torque vs normalized RPM (0 = idle, 1 = redline).")]
+    [SerializeField] private AnimationCurve torqueCurve;
+
     [Header("Gears")]
-    [Tooltip("Number of gears spread across the speed range.")]
+    [Tooltip("Number of forward gears.")]
     [SerializeField] private int gearCount = 5;
 
-    [Tooltip("Pause in acceleration during a gear shift (seconds).")]
-    [SerializeField] private float shiftDuration = 0.25f;
+    [Tooltip("Ratio step between gears. Higher = wider spread (e.g. 1.4).")]
+    [SerializeField] private float gearStep = 1.4f;
+
+    [Tooltip("Brief torque cut during a shift (seconds). Speed stays continuous.")]
+    [SerializeField] private float shiftDuration = 0.15f;
 
     [Tooltip("Sudden X tilt (pitch) of the body kicked in on each gear shift (degrees).")]
     [SerializeField] private float shiftTiltAngle = 2.5f;
@@ -58,6 +77,9 @@ public class CarController : MonoBehaviour
     [SerializeField] private float shiftTiltRecoverSpeed = 25f;
 
     private const float KmphToUnits = 1000f / 3600f; // km/h -> m/s (1 unit = 1 m)
+    private float[] gearRatios;
+    private float[] gearPull;
+    private float rpmPerUnitSpeed;
     private float currentSpeedKmph;
     private int currentGear = 1;
     private float shiftTimer;
@@ -65,6 +87,8 @@ public class CarController : MonoBehaviour
 
     // Exposed for UI / debugging.
     public float CurrentSpeedKmph => currentSpeedKmph;
+    public float CurrentRpm => SpeedToRpm();
+    public float RpmNormalized => Mathf.InverseLerp(idleRpm, redlineRpm, CurrentRpm);
     public int CurrentGear => currentGear;
     public bool IsShifting => shiftTimer > 0f;
 
@@ -157,6 +181,8 @@ public class CarController : MonoBehaviour
         steerTarget = Mathf.Clamp(transform.position.x, minX, maxX);
 
         currentSpeedKmph = baseSpeedKmph;
+        BuildEngineTables();
+        SetGearForSpeed(baseSpeedKmph);
 
         carBaseRotation = transform.localRotation;
         if (carBody == null) carBody = transform;
@@ -250,66 +276,117 @@ public class CarController : MonoBehaviour
         return input;
     }
 
-    // Handles throttle, gear shifts, and returns the forward speed in world units/sec.
+    // Handles throttle, RPM-based torque, gear shifts; returns forward speed in world units/sec.
     private float UpdateSpeed()
     {
         bool throttle = Input.GetKey(throttleKey);
         bool brake = Input.GetKey(brakeKey);
 
+        if (shiftTimer > 0f) shiftTimer -= Time.deltaTime;
+
         if (brake)
         {
-            // Brake slows toward the base speed but never below it.
             currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, brakeDecelerationKmph * Time.deltaTime);
             shiftTimer = 0f;
-            currentGear = GearFromSpeed(currentSpeedKmph);
+            TryDownshift();
         }
         else if (throttle)
         {
-            if (shiftTimer > 0f)
+            if (shiftTimer <= 0f)
             {
-                // Mid-shift: hold speed so acceleration visibly pauses.
-                shiftTimer -= Time.deltaTime;
-            }
-            else
-            {
-                currentSpeedKmph += accelerationKmph * Time.deltaTime;
+                float torque = GetTorqueMultiplier();
+                float accelKmph = maxAccelerationKmph * torque * gearPull[currentGear - 1];
+                currentSpeedKmph += accelKmph * Time.deltaTime;
                 currentSpeedKmph = Mathf.Min(currentSpeedKmph, topSpeedKmph);
+            }
 
-                // Crossing into a higher gear triggers a brief shift pause at the boundary.
-                int gear = GearFromSpeed(currentSpeedKmph);
-                if (gear > currentGear)
-                {
-                    currentGear = gear;
-                    currentSpeedKmph = GearLowerBound(gear);
-                    shiftTimer = shiftDuration;
-                    currentPitch = shiftTiltAngle; // sudden jolt on shift
-                }
+            if (TryUpshift())
+            {
+                currentPitch = shiftTiltAngle;
+                shiftTimer = shiftDuration;
             }
         }
         else
         {
-            // Off throttle: ease back down to the cruising speed.
             currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, decelerationKmph * Time.deltaTime);
             shiftTimer = 0f;
-            currentGear = GearFromSpeed(currentSpeedKmph);
+            TryDownshift();
         }
 
         return currentSpeedKmph * KmphToUnits;
     }
 
-    private int GearFromSpeed(float speedKmph)
+    private void BuildEngineTables()
     {
         if (gearCount < 1) gearCount = 1;
-        float gearSize = (topSpeedKmph - baseSpeedKmph) / gearCount;
-        if (gearSize <= 0f) return 1;
-        int gear = Mathf.FloorToInt((speedKmph - baseSpeedKmph) / gearSize) + 1;
-        return Mathf.Clamp(gear, 1, gearCount);
+        if (gearStep < 1.01f) gearStep = 1.4f;
+
+        if (torqueCurve == null || torqueCurve.length == 0)
+        {
+            torqueCurve = new AnimationCurve(
+                new Keyframe(0f, 0.15f),
+                new Keyframe(0.3f, 0.65f),
+                new Keyframe(0.55f, 1f),
+                new Keyframe(0.85f, 0.7f),
+                new Keyframe(1f, 0.2f)
+            );
+        }
+
+        gearRatios = new float[gearCount];
+        gearPull = new float[gearCount];
+
+        for (int i = 0; i < gearCount; i++)
+        {
+            gearRatios[i] = Mathf.Pow(gearStep, gearCount - 1 - i);
+            gearPull[i] = gearRatios[0] / gearRatios[i];
+        }
+
+        rpmPerUnitSpeed = redlineRpm / Mathf.Max(topSpeedKmph, 1f);
     }
 
-    private float GearLowerBound(int gear)
+    // Picks the tallest gear whose RPM at the given speed sits in a sensible range (for cruise start).
+    private void SetGearForSpeed(float speedKmph)
     {
-        float gearSize = (topSpeedKmph - baseSpeedKmph) / gearCount;
-        return baseSpeedKmph + (gear - 1) * gearSize;
+        int bestGear = 1;
+        for (int g = gearCount; g >= 1; g--)
+        {
+            float rpm = speedKmph * gearRatios[g - 1] * rpmPerUnitSpeed;
+            if (rpm >= idleRpm && rpm <= shiftUpRpm)
+            {
+                bestGear = g;
+                break;
+            }
+        }
+        currentGear = bestGear;
+    }
+
+    private float SpeedToRpm()
+    {
+        if (gearRatios == null || gearRatios.Length == 0) return idleRpm;
+        int index = Mathf.Clamp(currentGear - 1, 0, gearRatios.Length - 1);
+        float rpm = currentSpeedKmph * gearRatios[index] * rpmPerUnitSpeed;
+        return Mathf.Clamp(rpm, idleRpm, redlineRpm);
+    }
+
+    private float GetTorqueMultiplier()
+    {
+        float rpmNorm = RpmNormalized;
+        return torqueCurve.Evaluate(rpmNorm);
+    }
+
+    private bool TryUpshift()
+    {
+        if (currentGear >= gearCount) return false;
+        if (SpeedToRpm() < shiftUpRpm) return false;
+
+        currentGear++;
+        return true;
+    }
+
+    private void TryDownshift()
+    {
+        while (currentGear > 1 && SpeedToRpm() < shiftDownRpm)
+            currentGear--;
     }
 
     // Finds the nearest subdivision point on the grid (anchored per snapAnchor), then clamps to bounds.
