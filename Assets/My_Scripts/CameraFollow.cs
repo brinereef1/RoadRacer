@@ -1,0 +1,144 @@
+using UnityEngine;
+
+public class CameraFollow : MonoBehaviour
+{
+    public enum CamView
+    {
+        Follow,       // chase cam with the authored offset
+        StaticCenter, // fixed at the center of the road
+        Hood,         // mounted on the hood, looking forward
+        Inside        // cockpit / driver view
+    }
+
+    [Tooltip("What the camera follows. Leave empty to auto-find the CarController.")]
+    [SerializeField] private Transform target;
+
+    [Tooltip("Key that cycles through the camera views.")]
+    [SerializeField] private KeyCode switchKey = KeyCode.C;
+
+    [Tooltip("View the camera starts in.")]
+    [SerializeField] private CamView view = CamView.Follow;
+
+    [Header("Transition")]
+    [Tooltip("Smoothing time when moving/turning to the active view. 0 = instant.")]
+    [SerializeField] private float smoothing = 0.12f;
+
+    [Header("Follow View")]
+    [SerializeField] private bool followX = true;
+    [SerializeField] private bool followY = false;
+    [SerializeField] private bool followZ = false;
+
+    [Header("Hood View (local offset from car)")]
+    [SerializeField] private Vector3 hoodOffset = new Vector3(0f, 1f, 1.8f);
+    [SerializeField] private Vector3 hoodEuler = new Vector3(5f, 0f, 0f);
+
+    [Header("Inside View (local offset from car)")]
+    [SerializeField] private Vector3 insideOffset = new Vector3(0f, 1.3f, 0.2f);
+    [SerializeField] private Vector3 insideEuler = new Vector3(3f, 0f, 0f);
+
+    [Header("Camera Roll")]
+    [Tooltip("Enable rolling the camera on Z based on the car body's lean.")]
+    [SerializeField] private bool enableCameraRoll = true;
+
+    [Tooltip("Max Z roll (degrees) applied opposite to the car body's lean.")]
+    [SerializeField] private float maxCameraRoll = 4f;
+
+    private CarController car;         // source of the body lean
+    private Vector3 followOffset;     // authored chase offset
+    private Vector3 staticPosition;   // authored (road-center) position
+    private Quaternion staticRotation;
+    private Vector3 positionVelocity; // for SmoothDamp
+
+    void Start()
+    {
+        if (target == null)
+        {
+            car = FindObjectOfType<CarController>();
+            if (car != null) target = car.transform;
+        }
+        else
+        {
+            car = target.GetComponent<CarController>();
+        }
+
+        // Remember the camera's authored placement for the Follow and Static views.
+        staticPosition = transform.position;
+        staticRotation = transform.rotation;
+        if (target != null) followOffset = transform.position - target.position;
+    }
+
+    void Update()
+    {
+        if (Input.GetKeyDown(switchKey))
+        {
+            view = (CamView)(((int)view + 1) % System.Enum.GetValues(typeof(CamView)).Length);
+        }
+    }
+
+    // LateUpdate runs after the car moves, so the camera never lags a frame behind.
+    void LateUpdate()
+    {
+        GetDesiredTransform(out Vector3 desiredPos, out Quaternion desiredRot);
+
+        if (view != CamView.Follow)
+        {
+            // Fixed and car-mounted views should not chase their target,
+            // especially at low FPS where smoothing can look like jitter.
+            positionVelocity = Vector3.zero;
+            transform.position = desiredPos;
+            transform.rotation = desiredRot;
+        }
+        else if (smoothing > 0f)
+        {
+            transform.position = Vector3.SmoothDamp(transform.position, desiredPos, ref positionVelocity, smoothing);
+            transform.rotation = Quaternion.Slerp(transform.rotation, desiredRot, 1f - Mathf.Exp(-Time.deltaTime / smoothing));
+        }
+        else
+        {
+            transform.position = desiredPos;
+            transform.rotation = desiredRot;
+        }
+    }
+
+    private void GetDesiredTransform(out Vector3 pos, out Quaternion rot)
+    {
+        switch (view)
+        {
+            case CamView.StaticCenter:
+                pos = staticPosition;
+                rot = staticRotation;
+                break;
+
+            case CamView.Hood:
+                if (target == null) goto case CamView.StaticCenter;
+                pos = target.TransformPoint(hoodOffset);
+                rot = target.rotation * Quaternion.Euler(hoodEuler);
+                break;
+
+            case CamView.Inside:
+                if (target == null) goto case CamView.StaticCenter;
+                pos = target.TransformPoint(insideOffset);
+                rot = target.rotation * Quaternion.Euler(insideEuler);
+                break;
+
+            case CamView.Follow:
+            default:
+                if (target == null) { pos = staticPosition; rot = staticRotation; break; }
+
+                Vector3 desired = target.position + followOffset;
+                if (!followX) desired.x = staticPosition.x;
+                if (!followY) desired.y = staticPosition.y;
+                if (!followZ) desired.z = staticPosition.z;
+                pos = desired;
+                rot = staticRotation;
+                break;
+        }
+
+        // Roll the camera opposite to the body lean for extra visual variety.
+        if (enableCameraRoll && car != null && maxCameraRoll != 0f)
+        {
+            float roll = -car.LeanFactor * maxCameraRoll;
+            rot *= Quaternion.Euler(0f, 0f, roll);
+        }
+    }
+}
