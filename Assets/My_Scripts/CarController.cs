@@ -113,6 +113,11 @@ public class CarController : MonoBehaviour
     public float NitrousRemaining => nitrousRemaining;
     public float NitrousNormalized => nitrousCapacitySeconds > 0f ? nitrousRemaining / nitrousCapacitySeconds : 0f;
 
+    // Reference speeds (km/h) for systems like a speed-reactive camera.
+    public float BaseSpeedKmph => baseSpeedKmph;
+    public float TopSpeedKmph => topSpeedKmph;
+    public float NitrousTopSpeedKmph => nitrousTopSpeedKmph;
+
     // Lane geometry for traffic / other systems (computed from serialized fields).
     public int LaneCount => laneCount;
     public float LaneWidth => laneWidth;

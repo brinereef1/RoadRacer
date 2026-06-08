@@ -207,7 +207,7 @@ Transform:
   m_GameObject: {fileID: 330585543}
   serializedVersion: 2
   m_LocalRotation: {x: 0.084460415, y: 0, z: 0, w: 0.9964269}
-  m_LocalPosition: {x: 0, y: 5.16, z: -10}
+  m_LocalPosition: {x: 0, y: 3.4, z: -10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -277,6 +277,11 @@ MonoBehaviour:
   followY: 0
   followZ: 1
   lockForwardZ: 1
+  dynamicDistance: 1
+  nearDistance: 6
+  midDistance: 7
+  farDistance: 8
+  distanceSmoothing: 0.4
   hoodOffset: {x: 0, y: 2, z: 0}
   hoodEuler: {x: 5, y: 0, z: 0}
   insideOffset: {x: 0, y: 1.34, z: -0.13}
@@ -506,6 +511,11 @@ MonoBehaviour:
   shiftDuration: 0.25
   shiftTiltAngle: 2.5
   shiftTiltRecoverSpeed: 25
+  nitrousKey: 110
+  nitrousTopSpeedKmph: 140
+  nitrousAccelerationKmph: 45
+  nitrousCapacitySeconds: 3
+  nitrousRefillRate: 0.5
   steerSpeed: 8
   smoothing: 0.08
   longPressThreshold: 0.4
