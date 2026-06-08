@@ -76,6 +76,22 @@ public class CarController : MonoBehaviour
     [Tooltip("How fast the shift pitch settles back to level (degrees per second).")]
     [SerializeField] private float shiftTiltRecoverSpeed = 25f;
 
+    [Header("Nitrous Boost")]
+    [Tooltip("Key that activates nitrous (hold to boost while charge remains).")]
+    [SerializeField] private KeyCode nitrousKey = KeyCode.N;
+
+    [Tooltip("Boosted top speed while nitrous is active (km/h).")]
+    [SerializeField] private float nitrousTopSpeedKmph = 140f;
+
+    [Tooltip("Extra acceleration added while boosting (km/h per second).")]
+    [SerializeField] private float nitrousAccelerationKmph = 45f;
+
+    [Tooltip("Total nitrous charge, in seconds of full boost.")]
+    [SerializeField] private float nitrousCapacitySeconds = 3f;
+
+    [Tooltip("Nitrous recharge rate (charge-seconds gained per second when not boosting).")]
+    [SerializeField] private float nitrousRefillRate = 0.5f;
+
     private const float KmphToUnits = 1000f / 3600f; // km/h -> m/s (1 unit = 1 m)
     private float[] gearRatios;
     private float[] gearPull;
@@ -84,6 +100,8 @@ public class CarController : MonoBehaviour
     private int currentGear = 1;
     private float shiftTimer;
     private float currentPitch; // transient X tilt from gear shifts
+    private float nitrousRemaining;
+    private bool isBoosting;
 
     // Exposed for UI / debugging.
     public float CurrentSpeedKmph => currentSpeedKmph;
@@ -91,6 +109,9 @@ public class CarController : MonoBehaviour
     public float RpmNormalized => Mathf.InverseLerp(idleRpm, redlineRpm, CurrentRpm);
     public int CurrentGear => currentGear;
     public bool IsShifting => shiftTimer > 0f;
+    public bool IsBoosting => isBoosting;
+    public float NitrousRemaining => nitrousRemaining;
+    public float NitrousNormalized => nitrousCapacitySeconds > 0f ? nitrousRemaining / nitrousCapacitySeconds : 0f;
 
     // Lane geometry for traffic / other systems (computed from serialized fields).
     public int LaneCount => laneCount;
@@ -192,6 +213,7 @@ public class CarController : MonoBehaviour
         steerTarget = Mathf.Clamp(transform.position.x, minX, maxX);
 
         currentSpeedKmph = baseSpeedKmph;
+        nitrousRemaining = nitrousCapacitySeconds;
         BuildEngineTables();
         SetGearForSpeed(baseSpeedKmph);
 
@@ -287,7 +309,7 @@ public class CarController : MonoBehaviour
         return input;
     }
 
-    // Handles throttle, RPM-based torque, gear shifts; returns forward speed in world units/sec.
+    // Handles throttle, nitrous, RPM-based torque, gear shifts; returns forward speed in world units/sec.
     private float UpdateSpeed()
     {
         bool throttle = Input.GetKey(throttleKey);
@@ -295,7 +317,22 @@ public class CarController : MonoBehaviour
 
         if (shiftTimer > 0f) shiftTimer -= Time.deltaTime;
 
-        if (brake)
+        UpdateNitrousCharge();
+
+        if (isBoosting)
+        {
+            // Nitrous overrides normal limits: strong push toward the boosted top speed.
+            float accelKmph = maxAccelerationKmph * gearPull[currentGear - 1] + nitrousAccelerationKmph;
+            currentSpeedKmph += accelKmph * Time.deltaTime;
+            currentSpeedKmph = Mathf.Min(currentSpeedKmph, nitrousTopSpeedKmph);
+
+            if (TryUpshift())
+            {
+                currentPitch = shiftTiltAngle;
+                shiftTimer = shiftDuration;
+            }
+        }
+        else if (brake)
         {
             currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, brakeDecelerationKmph * Time.deltaTime);
             shiftTimer = 0f;
@@ -303,7 +340,12 @@ public class CarController : MonoBehaviour
         }
         else if (throttle)
         {
-            if (shiftTimer <= 0f)
+            if (currentSpeedKmph > topSpeedKmph)
+            {
+                // Bleeding off a nitrous burst: ease back down to the normal top speed.
+                currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, topSpeedKmph, decelerationKmph * Time.deltaTime);
+            }
+            else if (shiftTimer <= 0f)
             {
                 float torque = GetTorqueMultiplier();
                 float accelKmph = maxAccelerationKmph * torque * gearPull[currentGear - 1];
@@ -325,6 +367,21 @@ public class CarController : MonoBehaviour
         }
 
         return currentSpeedKmph * KmphToUnits;
+    }
+
+    // Drains nitrous while the boost key is held (and charge remains), refills otherwise.
+    private void UpdateNitrousCharge()
+    {
+        if (Input.GetKey(nitrousKey) && nitrousRemaining > 0f)
+        {
+            isBoosting = true;
+            nitrousRemaining = Mathf.Max(0f, nitrousRemaining - Time.deltaTime);
+        }
+        else
+        {
+            isBoosting = false;
+            nitrousRemaining = Mathf.Min(nitrousCapacitySeconds, nitrousRemaining + nitrousRefillRate * Time.deltaTime);
+        }
     }
 
     private void BuildEngineTables()
