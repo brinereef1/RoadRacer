@@ -76,6 +76,12 @@ public class CarController : MonoBehaviour
     [Tooltip("How fast the shift pitch settles back to level (degrees per second).")]
     [SerializeField] private float shiftTiltRecoverSpeed = 25f;
 
+    [Tooltip("Minor X tilt (pitch) of the body held while accelerating (degrees).")]
+    [SerializeField] private float accelTiltAngle = 2f;
+
+    [Tooltip("How fast the acceleration pitch lerps in/out (degrees per second).")]
+    [SerializeField] private float accelTiltSpeed = 8f;
+
     [Header("Nitrous Boost")]
     [Tooltip("Key that activates nitrous (hold to boost while charge remains).")]
     [SerializeField] private KeyCode nitrousKey = KeyCode.N;
@@ -100,6 +106,8 @@ public class CarController : MonoBehaviour
     private int currentGear = 1;
     private float shiftTimer;
     private float currentPitch; // transient X tilt from gear shifts
+    private float currentAccelPitch; // sustained X tilt while accelerating
+    private bool isAccelerating;
     private float nitrousRemaining;
     private bool isBoosting;
 
@@ -294,15 +302,21 @@ public class CarController : MonoBehaviour
         // Decay the gear-shift pitch jolt back to level.
         currentPitch = Mathf.MoveTowards(currentPitch, 0f, shiftTiltRecoverSpeed * Time.deltaTime);
 
+        // Lerp a minor sustained pitch while accelerating, easing back when off throttle.
+        float targetAccelPitch = isAccelerating ? accelTiltAngle : 0f;
+        currentAccelPitch = Mathf.MoveTowards(currentAccelPitch, targetAccelPitch, accelTiltSpeed * Time.deltaTime);
+
+        float pitch = currentPitch + currentAccelPitch;
+
         if (carBody == transform)
         {
             // No separate body assigned: combine pitch, yaw and lean on the root.
-            transform.localRotation = carBaseRotation * Quaternion.Euler(currentPitch, currentYaw, currentTilt);
+            transform.localRotation = carBaseRotation * Quaternion.Euler(pitch, currentYaw, currentTilt);
         }
         else
         {
             transform.localRotation = carBaseRotation * Quaternion.Euler(0f, currentYaw, 0f);
-            carBody.localRotation = bodyBaseRotation * Quaternion.Euler(currentPitch, 0f, currentTilt);
+            carBody.localRotation = bodyBaseRotation * Quaternion.Euler(pitch, 0f, currentTilt);
         }
     }
 
@@ -324,12 +338,15 @@ public class CarController : MonoBehaviour
 
         UpdateNitrousCharge();
 
+        isAccelerating = false;
+
         if (isBoosting)
         {
             // Nitrous overrides normal limits: strong push toward the boosted top speed.
             float accelKmph = maxAccelerationKmph * gearPull[currentGear - 1] + nitrousAccelerationKmph;
             currentSpeedKmph += accelKmph * Time.deltaTime;
             currentSpeedKmph = Mathf.Min(currentSpeedKmph, nitrousTopSpeedKmph);
+            isAccelerating = true;
 
             if (TryUpshift())
             {
@@ -345,6 +362,8 @@ public class CarController : MonoBehaviour
         }
         else if (throttle)
         {
+            isAccelerating = true;
+
             if (currentSpeedKmph > topSpeedKmph)
             {
                 // Bleeding off a nitrous burst: ease back down to the normal top speed.
