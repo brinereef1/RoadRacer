@@ -113,7 +113,9 @@ public class CameraFollow : MonoBehaviour
         switch (view)
         {
             case CamView.StaticCenter:
+                // Stay at the road center on X/Y but follow the car forward on Z.
                 pos = staticPosition;
+                if (target != null) pos.z = target.position.z + followOffset.z;
                 rot = staticRotation;
                 break;
 
