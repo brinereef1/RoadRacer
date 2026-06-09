@@ -486,8 +486,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   laneCount: 4
-  laneWidth: 3
-  subdivisionsPerLane: 4
+  laneWidth: 4.3
+  subdivisionsPerLane: 6
   snapAnchor: 2
   baseSpeedKmph: 40
   topSpeedKmph: 100
@@ -511,6 +511,8 @@ MonoBehaviour:
   shiftDuration: 0.25
   shiftTiltAngle: 2.5
   shiftTiltRecoverSpeed: 25
+  accelTiltAngle: 2
+  accelTiltSpeed: 8
   nitrousKey: 110
   nitrousTopSpeedKmph: 140
   nitrousAccelerationKmph: 45
