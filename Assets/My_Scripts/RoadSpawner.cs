@@ -1,21 +1,33 @@
 using System.Collections.Generic;
+using Sirenix.OdinInspector;
 using UnityEngine;
 
 public class RoadSpawner : MonoBehaviour
 {
+    [TitleGroup("Road Spawning")]
     [Tooltip("The road segment to tile. Should be a single segment that lines up end-to-end.")]
+    [Required]
     [SerializeField] private GameObject roadPrefab;
 
+    [TitleGroup("Road Spawning")]
+    [InfoBox("Leave empty to auto-find the CarController on the scene.")]
     [Tooltip("What the road follows along Z. Leave empty to auto-find the CarController.")]
     [SerializeField] private Transform target;
 
+    [TitleGroup("Road Spawning")]
     [Tooltip("Length of one segment along Z. 0 = auto-detect from the prefab's renderer bounds.")]
+    [MinValue(0)]
+    [SuffixLabel("0 = auto")]
     [SerializeField] private float segmentLength = 0f;
 
+    [TitleGroup("Road Spawning")]
     [Tooltip("How many segments to keep spawned ahead of the target.")]
+    [MinValue(0)]
     [SerializeField] private int segmentsAhead = 4;
 
+    [TitleGroup("Road Spawning")]
     [Tooltip("How many segments to keep behind the target (for the chase camera).")]
+    [MinValue(0)]
     [SerializeField] private int segmentsBehind = 2;
 
     private readonly Queue<GameObject> pool = new Queue<GameObject>();
@@ -26,6 +38,16 @@ public class RoadSpawner : MonoBehaviour
     private float baseY;          // road's Y from the prefab (kept constant)
     private float centerOffsetZ;  // mesh center Z relative to the transform origin
     private float nextCenterZ;    // center Z where the next front segment goes
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    private int ActiveSegmentCount => active.Count;
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    private int PooledSegmentCount => pool.Count;
 
     void Start()
     {

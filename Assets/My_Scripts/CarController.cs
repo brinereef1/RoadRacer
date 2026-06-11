@@ -1,3 +1,4 @@
+using Sirenix.OdinInspector;
 using UnityEngine;
 
 public class CarController : MonoBehaviour
@@ -9,93 +10,157 @@ public class CarController : MonoBehaviour
         RoadEdge    // grid anchored to the left edge of the road
     }
 
-    [Header("Road Setup")]
+    [TabGroup("Car", "Road")]
     [Tooltip("Number of lanes that make up the drivable road.")]
+    [MinValue(1)]
     [SerializeField] private int laneCount = 4;
 
+    [TabGroup("Car", "Road")]
     [Tooltip("Width of a single lane (world units).")]
+    [MinValue(0.1f)]
+    [SuffixLabel("m")]
     [SerializeField] private float laneWidth = 3f;
 
+    [TabGroup("Car", "Road")]
     [Tooltip("How many subdivisions each lane is split into. The car snaps to the nearest one on release.")]
+    [MinValue(1)]
     [SerializeField] private int subdivisionsPerLane = 4;
 
+    [TabGroup("Car", "Road")]
     [Tooltip("Where the subdivision grid is anchored when snapping.")]
+    [EnumToggleButtons]
     [SerializeField] private SnapAnchor snapAnchor = SnapAnchor.World;
 
-    [Header("Forward Motion")]
+    [TabGroup("Car", "Motion")]
     [Tooltip("Cruising speed with no throttle (km/h).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h")]
     [SerializeField] private float baseSpeedKmph = 40f;
 
+    [TabGroup("Car", "Motion")]
     [Tooltip("Top speed reached while holding the throttle (km/h).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h")]
     [SerializeField] private float topSpeedKmph = 100f;
 
+    [TabGroup("Car", "Motion")]
     [Tooltip("How fast speed bleeds back to cruising when off throttle (km/h per second).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h/s")]
     [SerializeField] private float decelerationKmph = 35f;
 
+    [TabGroup("Car", "Motion")]
     [Tooltip("How fast the brake slows the car (km/h per second). Never goes below base speed.")]
+    [MinValue(0)]
+    [SuffixLabel("km/h/s")]
     [SerializeField] private float brakeDecelerationKmph = 60f;
 
+    [TabGroup("Car", "Motion")]
     [Tooltip("Key that applies throttle.")]
     [SerializeField] private KeyCode throttleKey = KeyCode.UpArrow;
 
+    [TabGroup("Car", "Motion")]
     [Tooltip("Key that applies the brake (won't slow below base speed).")]
     [SerializeField] private KeyCode brakeKey = KeyCode.DownArrow;
 
-    [Header("Engine / RPM")]
+    [TabGroup("Car", "Engine")]
     [Tooltip("Engine RPM at idle.")]
+    [MinValue(0)]
+    [SuffixLabel("rpm")]
     [SerializeField] private float idleRpm = 1000f;
 
+    [TabGroup("Car", "Engine")]
     [Tooltip("Maximum engine RPM (redline).")]
+    [MinValue(0)]
+    [SuffixLabel("rpm")]
     [SerializeField] private float redlineRpm = 7000f;
 
+    [TabGroup("Car", "Engine")]
     [Tooltip("RPM threshold to trigger an upshift.")]
+    [MinValue(0)]
+    [SuffixLabel("rpm")]
     [SerializeField] private float shiftUpRpm = 6200f;
 
+    [TabGroup("Car", "Engine")]
     [Tooltip("RPM threshold to trigger a downshift.")]
+    [MinValue(0)]
+    [SuffixLabel("rpm")]
     [SerializeField] private float shiftDownRpm = 3000f;
 
+    [TabGroup("Car", "Engine")]
     [Tooltip("Peak acceleration in 1st gear at max torque (km/h per second).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h/s")]
     [SerializeField] private float maxAccelerationKmph = 28f;
 
+    [TabGroup("Car", "Engine")]
     [Tooltip("Torque vs normalized RPM (0 = idle, 1 = redline).")]
     [SerializeField] private AnimationCurve torqueCurve;
 
-    [Header("Gears")]
+    [TabGroup("Car", "Gears")]
     [Tooltip("Number of forward gears.")]
+    [MinValue(1)]
     [SerializeField] private int gearCount = 5;
 
+    [TabGroup("Car", "Gears")]
     [Tooltip("Ratio step between gears. Higher = wider spread (e.g. 1.4).")]
+    [MinValue(1.01f)]
     [SerializeField] private float gearStep = 1.4f;
 
+    [TabGroup("Car", "Gears")]
     [Tooltip("Brief torque cut during a shift (seconds). Speed stays continuous.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
     [SerializeField] private float shiftDuration = 0.15f;
 
+    [TabGroup("Car", "Gears")]
     [Tooltip("Sudden X tilt (pitch) of the body kicked in on each gear shift (degrees).")]
+    [SuffixLabel("deg")]
     [SerializeField] private float shiftTiltAngle = 2.5f;
 
+    [TabGroup("Car", "Gears")]
     [Tooltip("How fast the shift pitch settles back to level (degrees per second).")]
+    [MinValue(0)]
+    [SuffixLabel("deg/s")]
     [SerializeField] private float shiftTiltRecoverSpeed = 25f;
 
+    [TabGroup("Car", "Gears")]
     [Tooltip("Minor X tilt (pitch) of the body held while accelerating (degrees).")]
+    [SuffixLabel("deg")]
     [SerializeField] private float accelTiltAngle = 2f;
 
+    [TabGroup("Car", "Gears")]
     [Tooltip("How fast the acceleration pitch lerps in/out (degrees per second).")]
+    [MinValue(0)]
+    [SuffixLabel("deg/s")]
     [SerializeField] private float accelTiltSpeed = 8f;
 
-    [Header("Nitrous Boost")]
+    [TabGroup("Car", "Nitrous")]
     [Tooltip("Key that activates nitrous (hold to boost while charge remains).")]
     [SerializeField] private KeyCode nitrousKey = KeyCode.N;
 
+    [TabGroup("Car", "Nitrous")]
     [Tooltip("Boosted top speed while nitrous is active (km/h).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h")]
     [SerializeField] private float nitrousTopSpeedKmph = 140f;
 
+    [TabGroup("Car", "Nitrous")]
     [Tooltip("Extra acceleration added while boosting (km/h per second).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h/s")]
     [SerializeField] private float nitrousAccelerationKmph = 45f;
 
+    [TabGroup("Car", "Nitrous")]
     [Tooltip("Total nitrous charge, in seconds of full boost.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
     [SerializeField] private float nitrousCapacitySeconds = 3f;
 
+    [TabGroup("Car", "Nitrous")]
     [Tooltip("Nitrous recharge rate (charge-seconds gained per second when not boosting).")]
+    [MinValue(0)]
+    [SuffixLabel("s/s")]
     [SerializeField] private float nitrousRefillRate = 0.5f;
 
     private const float KmphToUnits = 1000f / 3600f; // km/h -> m/s (1 unit = 1 m)
@@ -112,13 +177,49 @@ public class CarController : MonoBehaviour
     private bool isBoosting;
 
     // Exposed for UI / debugging.
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    [SuffixLabel("km/h")]
     public float CurrentSpeedKmph => currentSpeedKmph;
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    [SuffixLabel("rpm")]
     public float CurrentRpm => SpeedToRpm();
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    [ProgressBar(0, 1)]
     public float RpmNormalized => Mathf.InverseLerp(idleRpm, redlineRpm, CurrentRpm);
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
     public int CurrentGear => currentGear;
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
     public bool IsShifting => shiftTimer > 0f;
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
     public bool IsBoosting => isBoosting;
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    [SuffixLabel("s")]
     public float NitrousRemaining => nitrousRemaining;
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    [ProgressBar(0, 1)]
     public float NitrousNormalized => nitrousCapacitySeconds > 0f ? nitrousRemaining / nitrousCapacitySeconds : 0f;
 
     // Reference speeds (km/h) for systems like a speed-reactive camera.
@@ -137,50 +238,90 @@ public class CarController : MonoBehaviour
         return minLaneX + lane * laneWidth;
     }
 
-    [Header("Steering")]
+    [TabGroup("Car", "Steering")]
     [Tooltip("Sideways speed while steering (world units per second).")]
+    [MinValue(0)]
+    [SuffixLabel("m/s")]
     [SerializeField] private float steerSpeed = 8f;
 
+    [TabGroup("Car", "Steering")]
     [Tooltip("Smoothing time toward the target position. 0 = instant, higher = floatier.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
     [SerializeField] private float smoothing = 0.08f;
 
+    [TabGroup("Car", "Steering")]
     [Tooltip("Hold longer than this (seconds) and releasing snaps to the lane center instead of the nearest subdivision.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
     [SerializeField] private float longPressThreshold = 0.4f;
 
-    [Header("Body Lean")]
+    [TabGroup("Car", "Visuals")]
+    [InfoBox("Leave Car Body empty to use this transform for lean and pitch.")]
     [Tooltip("Car body to tilt on its Z axis while turning. Leave empty to use this transform.")]
     [SerializeField] private Transform carBody;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Body Lean")]
     [Tooltip("Maximum Z tilt angle (degrees) reached after holding the turn long enough.")]
+    [SuffixLabel("deg")]
     [SerializeField] private float maxTiltAngle = 10f;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Body Lean")]
     [Tooltip("How fast the lean builds up while holding (degrees per second).")]
+    [MinValue(0)]
+    [SuffixLabel("deg/s")]
     [SerializeField] private float tiltInSpeed = 25f;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Body Lean")]
     [Tooltip("How fast the body returns to level after releasing (degrees per second).")]
+    [MinValue(0)]
+    [SuffixLabel("deg/s")]
     [SerializeField] private float tiltOutSpeed = 40f;
 
-    [Header("Steer Yaw")]
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Yaw")]
     [Tooltip("Slight Y rotation (degrees) of the whole car toward the steer direction.")]
+    [SuffixLabel("deg")]
     [SerializeField] private float maxYawAngle = 5f;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Yaw")]
     [Tooltip("How fast the yaw builds up while holding (degrees per second).")]
+    [MinValue(0)]
+    [SuffixLabel("deg/s")]
     [SerializeField] private float yawInSpeed = 15f;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Yaw")]
     [Tooltip("How fast the yaw returns to center after releasing (degrees per second).")]
+    [MinValue(0)]
+    [SuffixLabel("deg/s")]
     [SerializeField] private float yawOutSpeed = 25f;
 
-    [Header("Front Wheels")]
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Front Wheels")]
     [Tooltip("Front-left wheel transform (steers on its Y axis).")]
     [SerializeField] private Transform frontLeftWheel;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Front Wheels")]
     [Tooltip("Front-right wheel transform (steers on its Y axis).")]
     [SerializeField] private Transform frontRightWheel;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Front Wheels")]
     [Tooltip("Maximum front wheel steer angle (degrees).")]
+    [SuffixLabel("deg")]
     [SerializeField] private float maxWheelSteerAngle = 25f;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Front Wheels")]
     [Tooltip("How fast the front wheels turn to the steered angle (degrees per second).")]
+    [MinValue(0)]
+    [SuffixLabel("deg/s")]
     [SerializeField] private float wheelSteerSpeed = 120f;
 
     private float minX;

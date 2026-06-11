@@ -1,3 +1,4 @@
+using Sirenix.OdinInspector;
 using UnityEngine;
 
 public class CameraFollow : MonoBehaviour
@@ -10,56 +11,96 @@ public class CameraFollow : MonoBehaviour
         Inside        // cockpit / driver view
     }
 
+    [TabGroup("Camera", "General")]
     [Tooltip("What the camera follows. Leave empty to auto-find the CarController.")]
     [SerializeField] private Transform target;
 
+    [TabGroup("Camera", "General")]
     [Tooltip("Key that cycles through the camera views.")]
     [SerializeField] private KeyCode switchKey = KeyCode.C;
 
+    [TabGroup("Camera", "General")]
     [Tooltip("View the camera starts in.")]
+    [EnumToggleButtons]
     [SerializeField] private CamView view = CamView.Follow;
 
-    [Header("Transition")]
+    [TabGroup("Camera", "General")]
     [Tooltip("Smoothing time when moving/turning to the active view. 0 = instant.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
     [SerializeField] private float smoothing = 0.12f;
 
-    [Header("Follow View")]
+    [TabGroup("Camera", "Follow")]
+    [HorizontalGroup("Camera/Follow/Axes")]
     [SerializeField] private bool followX = true;
+
+    [TabGroup("Camera", "Follow")]
+    [HorizontalGroup("Camera/Follow/Axes")]
     [SerializeField] private bool followY = false;
+
+    [TabGroup("Camera", "Follow")]
+    [HorizontalGroup("Camera/Follow/Axes")]
     [SerializeField] private bool followZ = true;
 
+    [TabGroup("Camera", "Follow")]
+    [HorizontalGroup("Camera/Follow/Axes")]
     [Tooltip("Lock the forward (Z) follow exactly to the car so framing doesn't drift, while X/Y stay smooth.")]
     [SerializeField] private bool lockForwardZ = true;
 
-    [Header("Speed-Reactive Distance (Follow)")]
+    [TabGroup("Camera", "Speed Distance")]
     [Tooltip("Vary the chase distance with the car's speed.")]
     [SerializeField] private bool dynamicDistance = true;
 
+    [TabGroup("Camera", "Speed Distance")]
+    [ShowIf("dynamicDistance")]
     [Tooltip("Chase distance at base/cruise speed.")]
+    [MinValue(0)]
+    [SuffixLabel("m")]
     [SerializeField] private float nearDistance = 10f;
 
+    [TabGroup("Camera", "Speed Distance")]
+    [ShowIf("dynamicDistance")]
     [Tooltip("Chase distance near normal top speed.")]
+    [MinValue(0)]
+    [SuffixLabel("m")]
     [SerializeField] private float midDistance = 14f;
 
+    [TabGroup("Camera", "Speed Distance")]
+    [ShowIf("dynamicDistance")]
     [Tooltip("Chase distance at nitrous top speed.")]
+    [MinValue(0)]
+    [SuffixLabel("m")]
     [SerializeField] private float farDistance = 18f;
 
+    [TabGroup("Camera", "Speed Distance")]
+    [ShowIf("dynamicDistance")]
     [Tooltip("Smoothing time for distance changes. Higher = lazier zoom.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
     [SerializeField] private float distanceSmoothing = 0.4f;
 
-    [Header("Hood View (local offset from car)")]
+    [TabGroup("Camera", "Hood")]
     [SerializeField] private Vector3 hoodOffset = new Vector3(0f, 1f, 1.8f);
+
+    [TabGroup("Camera", "Hood")]
+    [SuffixLabel("deg")]
     [SerializeField] private Vector3 hoodEuler = new Vector3(5f, 0f, 0f);
 
-    [Header("Inside View (local offset from car)")]
+    [TabGroup("Camera", "Inside")]
     [SerializeField] private Vector3 insideOffset = new Vector3(0f, 1.3f, 0.2f);
+
+    [TabGroup("Camera", "Inside")]
+    [SuffixLabel("deg")]
     [SerializeField] private Vector3 insideEuler = new Vector3(3f, 0f, 0f);
 
-    [Header("Camera Roll")]
+    [TabGroup("Camera", "Roll")]
     [Tooltip("Enable rolling the camera on Z based on the car body's lean.")]
     [SerializeField] private bool enableCameraRoll = true;
 
+    [TabGroup("Camera", "Roll")]
+    [ShowIf("enableCameraRoll")]
     [Tooltip("Max Z roll (degrees) applied opposite to the car body's lean.")]
+    [SuffixLabel("deg")]
     [SerializeField] private float maxCameraRoll = 4f;
 
     private CarController car;         // source of the body lean

@@ -1,36 +1,56 @@
 using System.Collections.Generic;
+using Sirenix.OdinInspector;
 using UnityEngine;
 
 public class TrafficSpawner : MonoBehaviour
 {
+    [TitleGroup("Traffic")]
     [Tooltip("Car prefabs to spawn as traffic.")]
+    [Required]
+    [ListDrawerSettings(ShowFoldout = true, DraggableItems = true)]
     [SerializeField] private GameObject[] trafficPrefabs;
 
+    [TitleGroup("Traffic")]
+    [InfoBox("Leave empty to auto-find the CarController on the scene.")]
     [Tooltip("What traffic follows along Z. Leave empty to auto-find the CarController.")]
     [SerializeField] private Transform target;
 
-    [Header("Spawn Window")]
+    [TitleGroup("Spawn Window")]
     [Tooltip("How far ahead of the target to keep spawning traffic.")]
+    [MinValue(0)]
+    [SuffixLabel("m")]
     [SerializeField] private float spawnAheadDistance = 80f;
 
+    [TitleGroup("Spawn Window")]
     [Tooltip("How far behind the target before traffic is recycled.")]
+    [MinValue(0)]
+    [SuffixLabel("m")]
     [SerializeField] private float despawnBehindDistance = 20f;
 
+    [TitleGroup("Spawn Window")]
     [Tooltip("Min/max Z gap between successive spawn points.")]
+    [MinMaxSlider(5f, 60f, true)]
     [SerializeField] private Vector2 spawnGapZ = new Vector2(15f, 35f);
 
+    [TitleGroup("Spawn Window")]
     [Tooltip("Min Z distance between cars in the same lane.")]
+    [MinValue(0)]
+    [SuffixLabel("m")]
     [SerializeField] private float minLaneGapZ = 12f;
 
-    [Header("Traffic Speed")]
+    [TitleGroup("Traffic Speed")]
     [Tooltip("Random speed range for traffic (km/h). Slower than player base so they get overtaken.")]
+    [MinMaxSlider(10f, 80f, true)]
+    [SuffixLabel("km/h")]
     [SerializeField] private Vector2 trafficSpeedKmph = new Vector2(20f, 55f);
 
-    [Header("Placement")]
+    [TitleGroup("Placement")]
     [Tooltip("Y position for spawned traffic.")]
     [SerializeField] private float spawnY = 0f;
 
+    [TitleGroup("Placement")]
     [Tooltip("Yaw correction if the prefab faces a different axis.")]
+    [SuffixLabel("deg")]
     [SerializeField] private float facingYaw = 0f;
 
     private const float KmphToUnits = 1000f / 3600f;
@@ -48,6 +68,11 @@ public class TrafficSpawner : MonoBehaviour
     private CarController carController;
     private float nextSpawnZ;
     private float[] lastSpawnZPerLane;
+
+    [FoldoutGroup("Debug / Runtime")]
+    [ShowIf("@UnityEngine.Application.isPlaying")]
+    [ShowInInspector, ReadOnly]
+    private int ActiveTrafficCount => active.Count;
 
     void Start()
     {
