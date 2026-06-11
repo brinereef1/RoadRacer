@@ -39,12 +39,12 @@ public class RoadSpawner : MonoBehaviour
     private float centerOffsetZ;  // mesh center Z relative to the transform origin
     private float nextCenterZ;    // center Z where the next front segment goes
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     private int ActiveSegmentCount => active.Count;
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     private int PooledSegmentCount => pool.Count;

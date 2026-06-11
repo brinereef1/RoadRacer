@@ -69,7 +69,7 @@ public class TrafficSpawner : MonoBehaviour
     private float nextSpawnZ;
     private float[] lastSpawnZPerLane;
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     private int ActiveTrafficCount => active.Count;

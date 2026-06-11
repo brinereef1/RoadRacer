@@ -177,46 +177,46 @@ public class CarController : MonoBehaviour
     private bool isBoosting;
 
     // Exposed for UI / debugging.
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     [SuffixLabel("km/h")]
     public float CurrentSpeedKmph => currentSpeedKmph;
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     [SuffixLabel("rpm")]
     public float CurrentRpm => SpeedToRpm();
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     [ProgressBar(0, 1)]
     public float RpmNormalized => Mathf.InverseLerp(idleRpm, redlineRpm, CurrentRpm);
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     public int CurrentGear => currentGear;
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     public bool IsShifting => shiftTimer > 0f;
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     public bool IsBoosting => isBoosting;
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     [SuffixLabel("s")]
     public float NitrousRemaining => nitrousRemaining;
 
-    [FoldoutGroup("Debug / Runtime")]
+    [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     [ProgressBar(0, 1)]
@@ -255,6 +255,12 @@ public class CarController : MonoBehaviour
     [MinValue(0)]
     [SuffixLabel("s")]
     [SerializeField] private float longPressThreshold = 0.4f;
+
+    [TabGroup("Car", "Steering")]
+    [Tooltip("Fraction of a lane the car must cover before it snaps forward to the next lane's center. " +
+             "0.33 means you must be 1/3 into the next lane to commit; otherwise it stays put (no snap).")]
+    [Range(0f, 1f)]
+    [SerializeField] private float laneSnapSensitivity = 1f / 3f;
 
     [TabGroup("Car", "Visuals")]
     [InfoBox("Leave Car Body empty to use this transform for lean and pitch.")]
@@ -629,10 +635,20 @@ public class CarController : MonoBehaviour
         return Mathf.Clamp(snapped, minX, maxX);
     }
 
-    // Finds the nearest lane center. minX is the leftmost lane center; lanes are laneWidth apart.
+    // Snaps to the next lane center only once the car has covered 'laneSnapSensitivity' of it
+    // (1/3 by default). If that threshold isn't reached the car stays put (no snap lerp).
+    // minX is the leftmost lane center; lanes are laneWidth apart.
     private float SnapToLaneCenter(float x)
     {
-        float snapped = minX + Mathf.Round((x - minX) / laneWidth) * laneWidth;
+        float lanePos = (x - minX) / laneWidth;
+        int baseLane = Mathf.FloorToInt(lanePos);
+        float fractionIntoNext = lanePos - baseLane;
+
+        // Less than 1/3 into the next lane: don't snap, hold the current position.
+        if (fractionIntoNext < laneSnapSensitivity)
+            return Mathf.Clamp(x, minX, maxX);
+
+        float snapped = minX + (baseLane + 1) * laneWidth;
         return Mathf.Clamp(snapped, minX, maxX);
     }
 }
