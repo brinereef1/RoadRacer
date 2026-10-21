@@ -60,7 +60,7 @@ public class RoadSpawner : MonoBehaviour
 
         if (target == null)
         {
-            CarController car = FindObjectOfType<CarController>();
+            CarController car = FindAnyObjectByType<CarController>();
             if (car != null) target = car.transform;
         }
 

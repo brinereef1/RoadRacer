@@ -116,7 +116,7 @@ public class CameraFollow : MonoBehaviour
     {
         if (target == null)
         {
-            car = FindObjectOfType<CarController>();
+            car = FindAnyObjectByType<CarController>();
             if (car != null) target = car.transform;
         }
         else

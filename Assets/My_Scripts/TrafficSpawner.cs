@@ -85,13 +85,13 @@ public class TrafficSpawner : MonoBehaviour
 
         if (target == null)
         {
-            carController = FindObjectOfType<CarController>();
+            carController = FindAnyObjectByType<CarController>();
             if (carController != null) target = carController.transform;
         }
         else
         {
             carController = target.GetComponent<CarController>();
-            if (carController == null) carController = FindObjectOfType<CarController>();
+            if (carController == null) carController = FindAnyObjectByType<CarController>();
         }
 
         if (target == null)
