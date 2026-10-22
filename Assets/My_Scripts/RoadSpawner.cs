@@ -30,6 +30,11 @@ public class RoadSpawner : MonoBehaviour
     [MinValue(0)]
     [SerializeField] private int segmentsBehind = 2;
 
+    private bool measured;
+    private float[] surfaceY;          // road surface height (world) across its width
+    private float surfaceMinX;
+    private const float SurfaceStep = 0.25f;
+
     private readonly Queue<GameObject> pool = new Queue<GameObject>();
     private readonly List<GameObject> active = new List<GameObject>();
     private Transform container;
@@ -64,10 +69,7 @@ public class RoadSpawner : MonoBehaviour
             if (car != null) target = car.transform;
         }
 
-        container = new GameObject("RoadSegments").transform;
-        container.SetParent(transform, false);
-
-        MeasurePrefab();
+        EnsureMeasured();
 
         if (segmentLength <= 0f)
         {
@@ -141,6 +143,7 @@ public class RoadSpawner : MonoBehaviour
         baseY = probe.transform.position.y;
         centerOffsetZ = bounds.center.z - probe.transform.position.z;
 
+        BuildSurfaceTable(probe, bounds);
         ReturnToPool(probe);
     }
 
@@ -152,5 +155,82 @@ public class RoadSpawner : MonoBehaviour
         Bounds bounds = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
         return bounds;
+    }
+
+    private void EnsureMeasured()
+    {
+        if (measured) return;
+        measured = true;
+
+        container = new GameObject("RoadSegments").transform;
+        container.SetParent(transform, false);
+        MeasurePrefab();
+    }
+
+    /// <summary>Road surface height at world X. X beyond the road edge uses the nearest edge height.</summary>
+    public bool TrySurfaceY(float worldX, out float y)
+    {
+        y = 0f;
+        if (roadPrefab == null) return false;
+
+        EnsureMeasured();
+        if (surfaceY == null || surfaceY.Length == 0) return false;
+
+        int n = surfaceY.Length;
+        int start = Mathf.Clamp(Mathf.RoundToInt((worldX - surfaceMinX) / SurfaceStep), 0, n - 1);
+
+        // Nearest sample that actually hit the mesh.
+        for (int d = 0; d < n; d++)
+        {
+            int a = start - d, b = start + d;
+            if (a >= 0 && !float.IsNaN(surfaceY[a])) { y = surfaceY[a]; return true; }
+            if (b < n && !float.IsNaN(surfaceY[b])) { y = surfaceY[b]; return true; }
+        }
+        return false;
+    }
+
+    // Reads the road mesh triangles once and stores the surface height across the road's width.
+    private void BuildSurfaceTable(GameObject probe, Bounds bounds)
+    {
+        var tfs = new List<Transform>();
+        var datas = new List<GroundMeshData>();
+
+        foreach (MeshFilter mf in probe.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            GroundMeshData d = GroundMeshData.Build(mf.sharedMesh);
+            if (d == null) continue;
+            tfs.Add(mf.transform);
+            datas.Add(d);
+        }
+
+        surfaceMinX = bounds.min.x;
+        int n = Mathf.CeilToInt(bounds.size.x / SurfaceStep) + 1;
+        surfaceY = new float[n];
+
+        float[] zs =
+        {
+            bounds.center.z,
+            bounds.center.z - bounds.size.z * 0.25f,
+            bounds.center.z + bounds.size.z * 0.25f
+        };
+
+        for (int i = 0; i < n; i++)
+        {
+            float x = surfaceMinX + i * SurfaceStep;
+            float best = float.NegativeInfinity;
+
+            for (int m = 0; m < datas.Count; m++)
+                foreach (float z in zs)
+                {
+                    Vector3 local = tfs[m].InverseTransformPoint(new Vector3(x, tfs[m].position.y, z));
+                    if (!datas[m].TryQuery(local.x, local.z, out float ly, out _)) continue;
+
+                    float wy = tfs[m].TransformPoint(new Vector3(local.x, ly, local.z)).y;
+                    if (wy > best) best = wy;
+                }
+
+            surfaceY[i] = float.IsNegativeInfinity(best) ? float.NaN : best;
+        }
     }
 }

@@ -89,18 +89,11 @@ public class RoadsideSceneSpawner : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] private Transform target;
-    [Tooltip("Ground layer used by the terrain collider.")]
-    [SerializeField] private LayerMask groundLayer;
 
     [Header("Road")]
     [Tooltip("Use the middle of the car's lanes as road centre.")]
     [SerializeField] private bool autoRoadCenter = true;
     [SerializeField] private float roadCenterX = 0f;
-
-    [Header("Raycast")]
-    [Tooltip("World Y the rays start from. Must be above the highest terrain point.")]
-    [SerializeField] private float rayStartY = 200f;
-    [SerializeField] private float rayLength = 400f;
 
     [Header("Flat Ground Detection")]
     [Tooltip("Max height difference (m) allowed across a landmark's footprint.")]
@@ -129,6 +122,8 @@ public class RoadsideSceneSpawner : MonoBehaviour
     [SerializeField] private List<SceneSet> fillers = new List<SceneSet>();
     [SerializeField] private List<RoadsideLine> lines = new List<RoadsideLine>();
 
+    [SerializeField] private RoadSpawner roadSpawner;
+
     private struct Spawned
     {
         public GameObject go;
@@ -149,6 +144,10 @@ public class RoadsideSceneSpawner : MonoBehaviour
     private bool initialized;
     private bool initFailed;
     private int currentSegment;
+
+    private readonly List<GroundMeshPart> groundParts = new List<GroundMeshPart>();
+    private readonly List<GameObject> registeredGrounds = new List<GameObject>();
+    private readonly Dictionary<Mesh, GroundMeshData> meshCache = new Dictionary<Mesh, GroundMeshData>();
 
     private void Start()
     {
@@ -197,13 +196,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
         }
         else car = target.GetComponent<CarController>();
 
-        if (groundLayer.value == 0)
-        {
-            Debug.LogError("RoadsideSceneSpawner: needs a Ground layer.", this);
-            initFailed = true;
-            enabled = false;
-            return false;
-        }
+        if (roadSpawner == null) roadSpawner = FindAnyObjectByType<RoadSpawner>();
 
         if (autoRoadCenter && car != null && car.LaneCount > 0)
             roadCenterX = (car.GetLaneCenterX(0) + car.GetLaneCenterX(car.LaneCount - 1)) * 0.5f;
@@ -335,11 +328,28 @@ public class RoadsideSceneSpawner : MonoBehaviour
                     float x = roadCenterX + dir * (line.xDistance + Random.Range(-line.jitterX, line.jitterX));
                     float yaw = line.faceRoad ? FaceRoadYaw(side) + line.yawOffset : line.yawOffset;
 
-                    Spawn(line.prefab, x, z, yaw, line.surfaceOffset, false, false);
+                    SpawnOnRoad(line.prefab, x, z, yaw, line.surfaceOffset);
                     lineNextZ[i][side] += line.spacing;
                 }
             }
         }
+    }
+
+    private bool SpawnOnRoad(GameObject prefab, float x, float z, float yaw, float surfaceOffset)
+    {
+        if (roadSpawner == null || !roadSpawner.TrySurfaceY(x, out float y))
+            return Spawn(prefab, x, z, yaw, surfaceOffset, false, false);
+
+        GameObject go = Get(prefab);
+        SceneSetInstance inst = go.GetComponent<SceneSetInstance>();
+        if (inst != null) inst.ResetKids();
+
+        go.transform.SetPositionAndRotation(
+            new Vector3(x, y + surfaceOffset, z), Quaternion.Euler(0f, yaw, 0f));
+        go.SetActive(true);
+
+        active.Add(new Spawned { go = go, prefab = prefab, segment = currentSegment });
+        return true;
     }
 
     private bool PlaceSet(SceneSet s, int side, float z)
@@ -412,30 +422,28 @@ public class RoadsideSceneSpawner : MonoBehaviour
     }
 
     private bool Spawn(GameObject prefab, float x, float z, float yaw,
-                       float surfaceOffset, bool alignSlope, bool snapKids)
+                    float surfaceOffset, bool alignSlope, bool snapKids)
     {
-        if (!Physics.Raycast(new Vector3(x, rayStartY, z), Vector3.down, out RaycastHit hit,
-                rayLength, groundLayer, QueryTriggerInteraction.Ignore))
+        if (!SampleGround(x, z, out Vector3 hitPoint, out Vector3 hitNormal))
         {
             warnTimer += Time.deltaTime;
             if (warnTimer > 3f)
             {
                 warnTimer = 0f;
-                Debug.LogWarning($"RoadsideSceneSpawner: no ground at X={x:F1}, Z={z:F1}. " +
-                                 "Check the ground collider/layer.", this);
+                Debug.LogWarning($"RoadsideSceneSpawner: no ground mesh at X={x:F1}, Z={z:F1}.", this);
             }
             return false;
         }
 
         Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
         if (alignSlope)
-            rot = Quaternion.FromToRotation(Vector3.up, hit.normal) * rot;
+            rot = Quaternion.FromToRotation(Vector3.up, hitNormal) * rot;
 
         GameObject go = Get(prefab);
         SceneSetInstance inst = go.GetComponent<SceneSetInstance>();
         if (inst != null) inst.ResetKids();
 
-        go.transform.SetPositionAndRotation(hit.point + Vector3.up * surfaceOffset, rot);
+        go.transform.SetPositionAndRotation(hitPoint + Vector3.up * surfaceOffset, rot);
         go.SetActive(true);
 
         if (snapKids && inst != null) SnapChildren(go.transform, inst);
@@ -451,15 +459,15 @@ public class RoadsideSceneSpawner : MonoBehaviour
             float relY = kid.position.y - root.position.y;
             Vector3 p = kid.position;
 
-            if (Physics.Raycast(new Vector3(p.x, rayStartY, p.z), Vector3.down, out RaycastHit hit,
-                    rayLength, groundLayer, QueryTriggerInteraction.Ignore))
+            if (SampleGround(p.x, p.z, out Vector3 hitPoint, out _))
             {
-                p.y = hit.point.y + relY;
+                p.y = hitPoint.y + relY;
                 kid.position = p;
             }
         }
     }
 
+    
     private GameObject Get(GameObject prefab)
     {
         if (!pools.TryGetValue(prefab, out Queue<GameObject> q))
@@ -528,17 +536,16 @@ public class RoadsideSceneSpawner : MonoBehaviour
             {
                 float z = cz + Mathf.Lerp(-halfL, halfL, j / (n - 1f));
 
-                if (!Physics.Raycast(new Vector3(x, rayStartY, z), Vector3.down, out RaycastHit hit,
-                        rayLength, groundLayer, QueryTriggerInteraction.Ignore))
+                if (!SampleGround(x, z, out Vector3 hitPoint, out Vector3 hitNormal))
                 {
                     missing = true;
                     return false;
                 }
 
-                if (Vector3.Angle(hit.normal, Vector3.up) > maxSlopeDeg) return false;
+                if (Vector3.Angle(hitNormal, Vector3.up) > maxSlopeDeg) return false;
 
-                minY = Mathf.Min(minY, hit.point.y);
-                maxY = Mathf.Max(maxY, hit.point.y);
+                minY = Mathf.Min(minY, hitPoint.y);
+                maxY = Mathf.Max(maxY, hitPoint.y);
                 if (maxY - minY > maxHeightVariation) return false;
             }
         }
@@ -573,5 +580,45 @@ public class RoadsideSceneSpawner : MonoBehaviour
         }
 
         return null;
+    }
+
+    public void RegisterGround(GameObject ground)
+    {
+        if (ground == null || registeredGrounds.Contains(ground)) return;
+        registeredGrounds.Add(ground);
+
+        foreach (MeshFilter mf in ground.GetComponentsInChildren<MeshFilter>())
+        {
+            Renderer r = mf.GetComponent<Renderer>();
+            if (r == null || mf.sharedMesh == null) continue;
+
+            if (!meshCache.TryGetValue(mf.sharedMesh, out GroundMeshData data))
+            {
+                data = GroundMeshData.Build(mf.sharedMesh);
+                meshCache[mf.sharedMesh] = data;
+            }
+            if (data == null) continue;
+
+            groundParts.Add(new GroundMeshPart { renderer = r, tf = mf.transform, data = data });
+        }
+    }
+
+    private bool SampleGround(float x, float z, out Vector3 point, out Vector3 normal)
+    {
+        point = default;
+        normal = Vector3.up;
+        bool found = false;
+        float best = float.NegativeInfinity;
+
+        for (int i = 0; i < groundParts.Count; i++)
+        {
+            if (!groundParts[i].TrySample(x, z, out Vector3 p, out Vector3 n)) continue;
+            if (p.y <= best) continue;
+            best = p.y;
+            point = p;
+            normal = n;
+            found = true;
+        }
+        return found;
     }
 }
