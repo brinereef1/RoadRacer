@@ -163,6 +163,11 @@ public class CarController : MonoBehaviour
     [SuffixLabel("s/s")]
     [SerializeField] private float nitrousRefillRate = 0.5f;
 
+    [TabGroup("Car", "Road")]
+    [Tooltip("Provides the road width and center.")]
+    [SerializeField] private RoadSpawner roadSpawner;
+
+    private float roadCenterX;
     private const float KmphToUnits = 1000f / 3600f; // km/h -> m/s (1 unit = 1 m)
     private float[] gearRatios;
     private float[] gearPull;
@@ -233,8 +238,14 @@ public class CarController : MonoBehaviour
 
     public float GetLaneCenterX(int lane)
     {
-        float halfRoad = (laneCount * laneWidth) * 0.5f;
-        float minLaneX = -halfRoad + laneWidth * 0.5f;
+        lane = Mathf.Clamp(lane, 0, laneCount - 1);
+
+        float halfRoad = laneCount * laneWidth * 0.5f;
+
+        float minLaneX = roadCenterX
+                        - halfRoad
+                        + laneWidth * 0.5f;
+
         return minLaneX + lane * laneWidth;
     }
 
@@ -356,10 +367,27 @@ public class CarController : MonoBehaviour
         QualitySettings.vSyncCount = 1;
         Application.targetFrameRate = 60;
 
-        // Road is centered on x = 0; keep the car within the edge lanes.
-        float halfRoad = (laneCount * laneWidth) * 0.5f;
-        minX = -halfRoad + laneWidth * 0.5f;
-        maxX = halfRoad - laneWidth * 0.5f;
+        // Get the road configuration.
+        if (roadSpawner == null)
+            roadSpawner = FindAnyObjectByType<RoadSpawner>();
+
+        roadCenterX = roadSpawner != null
+            ? roadSpawner.RoadCenterX
+            : 0f;
+
+        // If a RoadSpawner exists, derive lane width from the
+        // configured road width and number of lanes.
+        if (roadSpawner != null)
+        {
+            laneWidth = roadSpawner.DrivableRoadWidth
+                        / Mathf.Max(1, laneCount);
+        }
+
+        // Calculate the usable horizontal lane-center boundaries.
+        float halfRoad = laneCount * laneWidth * 0.5f;
+
+        minX = roadCenterX - halfRoad + laneWidth * 0.5f;
+        maxX = roadCenterX + halfRoad - laneWidth * 0.5f;
 
         subdivisionStep = laneWidth / subdivisionsPerLane;
 
@@ -367,7 +395,7 @@ public class CarController : MonoBehaviour
         {
             case SnapAnchor.World:      anchorX = 0f; break;
             case SnapAnchor.LaneCenter: anchorX = minX; break; // leftmost lane center
-            case SnapAnchor.RoadEdge:   anchorX = -halfRoad; break;
+            case SnapAnchor.RoadEdge: anchorX = roadCenterX - halfRoad; break;
         }
 
         steerTarget = Mathf.Clamp(transform.position.x, minX, maxX);

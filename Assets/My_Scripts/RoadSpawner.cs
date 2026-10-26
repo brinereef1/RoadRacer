@@ -5,7 +5,7 @@ using UnityEngine;
 public class RoadSpawner : MonoBehaviour
 {
     [TitleGroup("Road Spawning")]
-    [Tooltip("The road segment to tile. Should be a single segment that lines up end-to-end.")]
+    [Tooltip("The full road prefab (with its own fillers and lines).")]
     [Required]
     [SerializeField] private GameObject roadPrefab;
 
@@ -14,45 +14,72 @@ public class RoadSpawner : MonoBehaviour
     [Tooltip("What the road follows along Z. Leave empty to auto-find the CarController.")]
     [SerializeField] private Transform target;
 
-    [TitleGroup("Road Spawning")]
-    [Tooltip("Length of one segment along Z. 0 = auto-detect from the prefab's renderer bounds.")]
-    [MinValue(0)]
-    [SuffixLabel("0 = auto")]
-    [SerializeField] private float segmentLength = 0f;
+    [TitleGroup("Road Segment")]
+    [Tooltip("Z of the first road prefab's pivot.")]
+    [SerializeField] private float firstRoadZ = 550f;
 
-    [TitleGroup("Road Spawning")]
-    [Tooltip("How many segments to keep spawned ahead of the target.")]
-    [MinValue(0)]
-    [SerializeField] private int segmentsAhead = 4;
+    [TitleGroup("Road Segment")]
+    [Tooltip("Length of one road prefab along Z.")]
+    [MinValue(1)]
+    [SerializeField] private float roadLength = 1700f;
 
-    [TitleGroup("Road Spawning")]
-    [Tooltip("How many segments to keep behind the target (for the chase camera).")]
+    [TitleGroup("Road Segment")]
+    [Tooltip("Extra distance the car must travel past a segment's end before it is recycled.")]
     [MinValue(0)]
-    [SerializeField] private int segmentsBehind = 2;
+    [SuffixLabel("m")]
+    [SerializeField] private float recycleLag = 120f;
+
+    [TitleGroup("Road Width")]
+    [Tooltip("Horizontal center of the drivable road.")]
+    [SerializeField] private float roadCenterX = 0f;
+    [Tooltip("Usable width of the road, excluding shoulders.")]
+    [MinValue(0.1f)]
+    [SerializeField] private float drivableRoadWidth = 12f;
+
+    [TitleGroup("Road Surface")]
+    [Tooltip("Only meshes at least this long (Z) are used to measure the road surface height. Keeps trees and props out of it.")]
+    [MinValue(1)]
+    [SerializeField] private float surfaceMeshMinLength = 30f;
+
+    [TitleGroup("Bridge")]
+    [Tooltip("The bridge child is found by this name (case-insensitive, contains).")]
+    [SerializeField] private string bridgeName = "Bridge";
+    [Tooltip("Used only if no child named like this is found. World Z of the FIRST road's bridge.")]
+    [SerializeField] private float manualBridgeStartZ = 840f;
+    [SerializeField] private float manualBridgeEndZ = 915f;
+
+    [TitleGroup("Obstacles")]
+    [Tooltip("Renderers in the road prefab bigger than this (X or Z) are ignored, so the road and rails are not counted as obstacles.")]
+    [MinValue(1)]
+    [SerializeField] private float obstacleMaxSize = 40f;
+    [Tooltip("Renderers shorter than this (Y) are ignored, such as road paint.")]
+    [MinValue(0)]
+    [SerializeField] private float obstacleMinHeight = 0.3f;
+
+    public float RoadCenterX => roadCenterX;
+    public float DrivableRoadWidth => drivableRoadWidth;
+
+    private struct Box { public float xMin, xMax, zMin, zMax; } // z relative to the prefab pivot
 
     private bool measured;
-    private float[] surfaceY;          // road surface height (world) across its width
+    private float[] surfaceY;
     private float surfaceMinX;
     private const float SurfaceStep = 0.25f;
 
-    private readonly Queue<GameObject> pool = new Queue<GameObject>();
-    private readonly List<GameObject> active = new List<GameObject>();
+    private readonly List<Box> obstacles = new List<Box>();
+    private float obsRelMinZ, obsRelMaxZ;
+    private readonly List<Vector2> bridgeZones = new List<Vector2>(); // x = rel min Z, y = rel max Z
+    private float bridgeRelMin, bridgeRelMax;
+
     private Transform container;
+    private float baseX;
+    private float baseY;
 
-    private float baseX;          // road's X from the prefab (kept constant)
-    private float baseY;          // road's Y from the prefab (kept constant)
-    private float centerOffsetZ;  // mesh center Z relative to the transform origin
-    private float nextCenterZ;    // center Z where the next front segment goes
-
-    [FoldoutGroup("Debug Runtime")]
-    [ShowIf("@UnityEngine.Application.isPlaying")]
-    [ShowInInspector, ReadOnly]
-    private int ActiveSegmentCount => active.Count;
-
-    [FoldoutGroup("Debug Runtime")]
-    [ShowIf("@UnityEngine.Application.isPlaying")]
-    [ShowInInspector, ReadOnly]
-    private int PooledSegmentCount => pool.Count;
+    private GameObject roadA;
+    private GameObject roadB;
+    private bool secondRoadSpawned;
+    private float nextRoadZ;
+    private float nextRecycleTriggerZ;
 
     void Start()
     {
@@ -69,82 +96,77 @@ public class RoadSpawner : MonoBehaviour
             if (car != null) target = car.transform;
         }
 
-        EnsureMeasured();
-
-        if (segmentLength <= 0f)
+        if (target == null)
         {
-            Debug.LogError("RoadSpawner: could not determine segment length (no Renderer found). Set it manually.", this);
+            Debug.LogError("RoadSpawner: no target found.", this);
             enabled = false;
             return;
         }
 
-        // Start a couple segments behind the target and fill forward.
-        float startCenter = TargetZ() - segmentsBehind * segmentLength;
-        nextCenterZ = Mathf.Round(startCenter / segmentLength) * segmentLength;
-        FillAhead();
+        EnsureMeasured();
+
+        roadA = CreateRoad(firstRoadZ);
+
+        nextRoadZ = firstRoadZ + roadLength;
+        nextRecycleTriggerZ = firstRoadZ + roadLength * 0.5f + recycleLag;
     }
 
     void Update()
     {
-        FillAhead();
-        RecycleBehind();
-    }
+        if (target == null) return;
 
-    private float TargetZ() => target != null ? target.position.z : 0f;
-
-    // Spawns segments until the road covers far enough ahead of the target.
-    private void FillAhead()
-    {
-        float aheadLimit = TargetZ() + segmentsAhead * segmentLength;
-        while (nextCenterZ <= aheadLimit)
+        if (!secondRoadSpawned && target.position.z >= firstRoadZ)
         {
-            PlaceSegment(nextCenterZ);
-            nextCenterZ += segmentLength;
+            roadB = CreateRoad(nextRoadZ);
+            secondRoadSpawned = true;
+            nextRoadZ += roadLength;
+        }
+
+        if (!secondRoadSpawned) return;
+
+        while (target.position.z >= nextRecycleTriggerZ)
+        {
+            GameObject oldest =
+                roadA.transform.position.z <= roadB.transform.position.z ? roadA : roadB;
+
+            oldest.transform.position = new Vector3(baseX, baseY, nextRoadZ);
+
+            nextRoadZ += roadLength;
+            nextRecycleTriggerZ += roadLength;
         }
     }
 
-    // Returns segments that fell behind the target back to the pool.
-    private void RecycleBehind()
+    private GameObject CreateRoad(float z)
     {
-        float behindLimit = TargetZ() - segmentsBehind * segmentLength;
-        for (int i = active.Count - 1; i >= 0; i--)
-        {
-            float centerZ = active[i].transform.position.z + centerOffsetZ;
-            if (centerZ + segmentLength * 0.5f < behindLimit)
-            {
-                ReturnToPool(active[i]);
-                active.RemoveAt(i);
-            }
-        }
+        GameObject road = Instantiate(roadPrefab, container);
+        road.transform.position = new Vector3(baseX, baseY, z);
+        road.SetActive(true);
+        return road;
     }
 
-    private void PlaceSegment(float centerZ)
+    private void EnsureMeasured()
     {
-        GameObject seg = pool.Count > 0 ? pool.Dequeue() : Instantiate(roadPrefab, container);
-        seg.transform.position = new Vector3(baseX, baseY, centerZ - centerOffsetZ);
-        seg.SetActive(true);
-        active.Add(seg);
-    }
+        if (measured) return;
+        measured = true;
 
-    private void ReturnToPool(GameObject seg)
-    {
-        seg.SetActive(false);
-        pool.Enqueue(seg);
-    }
+        container = new GameObject("RoadSegments").transform;
+        container.SetParent(transform, false);
 
-    // Instantiates one segment to read its world size/center, then reuses it as the first pooled object.
-    private void MeasurePrefab()
-    {
         GameObject probe = Instantiate(roadPrefab, container);
         Bounds bounds = GetWorldBounds(probe);
 
-        if (segmentLength <= 0f) segmentLength = bounds.size.z;
         baseX = probe.transform.position.x;
         baseY = probe.transform.position.y;
-        centerOffsetZ = bounds.center.z - probe.transform.position.z;
+        float pivotZ = probe.transform.position.z;
+
+        List<Transform> bridges = new List<Transform>();
+        CollectNamed(probe.transform, bridgeName, bridges);
 
         BuildSurfaceTable(probe, bounds);
-        ReturnToPool(probe);
+        BuildBridgeZones(bridges, pivotZ);
+        BuildObstacles(probe, bridges, pivotZ);
+
+        Destroy(probe);
     }
 
     private static Bounds GetWorldBounds(GameObject go)
@@ -157,15 +179,190 @@ public class RoadSpawner : MonoBehaviour
         return bounds;
     }
 
-    private void EnsureMeasured()
-    {
-        if (measured) return;
-        measured = true;
+    // ---------------------------------------------------------------- bridge
 
-        container = new GameObject("RoadSegments").transform;
-        container.SetParent(transform, false);
-        MeasurePrefab();
+    private static void CollectNamed(Transform t, string namePart, List<Transform> result)
+    {
+        if (string.IsNullOrEmpty(namePart)) return;
+
+        foreach (Transform child in t)
+        {
+            if (child.name.IndexOf(namePart, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                result.Add(child);              // don't descend into a match
+            else
+                CollectNamed(child, namePart, result);
+        }
     }
+
+    private void BuildBridgeZones(List<Transform> bridges, float pivotZ)
+    {
+        bridgeZones.Clear();
+
+        foreach (Transform b in bridges)
+        {
+            Renderer[] rs = b.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) continue;
+
+            Bounds bb = rs[0].bounds;
+            for (int i = 1; i < rs.Length; i++) bb.Encapsulate(rs[i].bounds);
+
+            bridgeZones.Add(new Vector2(bb.min.z - pivotZ, bb.max.z - pivotZ));
+        }
+
+        if (bridgeZones.Count == 0)
+        {
+            // Fallback: manual range, given in world Z of the first road.
+            bridgeZones.Add(new Vector2(manualBridgeStartZ - firstRoadZ, manualBridgeEndZ - firstRoadZ));
+            Debug.LogWarning($"RoadSpawner: no child named '{bridgeName}' found, using manual bridge range " +
+                             $"{manualBridgeStartZ}-{manualBridgeEndZ}.", this);
+        }
+
+        bridgeRelMin = float.PositiveInfinity;
+        bridgeRelMax = float.NegativeInfinity;
+        foreach (Vector2 z in bridgeZones)
+        {
+            bridgeRelMin = Mathf.Min(bridgeRelMin, z.x);
+            bridgeRelMax = Mathf.Max(bridgeRelMax, z.y);
+        }
+    }
+
+    /// <summary>True if [zMin, zMax] touches a bridge on any road tile. zoneEndZ = end of the touched bridge.</summary>
+    public bool OverlapsBridge(float zMin, float zMax, out float zoneEndZ)
+    {
+        zoneEndZ = 0f;
+        if (roadPrefab == null) return false;
+
+        EnsureMeasured();
+        if (bridgeZones.Count == 0) return false;
+
+        GetTileRange(zMin, zMax, bridgeRelMin, bridgeRelMax, out int k0, out int k1);
+
+        bool hit = false;
+        for (int k = k0; k <= k1; k++)
+        {
+            float pz = firstRoadZ + k * roadLength;
+            foreach (Vector2 z in bridgeZones)
+            {
+                float s = pz + z.x, e = pz + z.y;
+                if (zMin < e && zMax > s)
+                {
+                    zoneEndZ = hit ? Mathf.Max(zoneEndZ, e) : e;
+                    hit = true;
+                }
+            }
+        }
+        return hit;
+    }
+
+    // ---------------------------------------------------------------- obstacles
+
+    private void BuildObstacles(GameObject probe, List<Transform> bridges, float pivotZ)
+    {
+        obstacles.Clear();
+        obsRelMinZ = float.PositiveInfinity;
+        obsRelMaxZ = float.NegativeInfinity;
+
+        foreach (Renderer r in probe.GetComponentsInChildren<Renderer>())
+        {
+            if (r is ParticleSystemRenderer) continue;
+
+            Bounds b = r.bounds;
+            if (b.size.x > obstacleMaxSize || b.size.z > obstacleMaxSize) continue;
+            if (b.size.y < obstacleMinHeight) continue;
+
+            bool underBridge = false;
+            foreach (Transform br in bridges)
+                if (r.transform.IsChildOf(br)) { underBridge = true; break; }
+            if (underBridge) continue;
+
+            var box = new Box
+            {
+                xMin = b.min.x, xMax = b.max.x,
+                zMin = b.min.z - pivotZ, zMax = b.max.z - pivotZ
+            };
+            obstacles.Add(box);
+            obsRelMinZ = Mathf.Min(obsRelMinZ, box.zMin);
+            obsRelMaxZ = Mathf.Max(obsRelMaxZ, box.zMax);
+        }
+
+        obstacles.Sort((a, b) => a.zMin.CompareTo(b.zMin)); // lets DistanceToObstacle skip most boxes
+    }
+
+        /// <summary>Distance from (x, z) to the nearest prop/tree of the road prefab, capped at maxDist.</summary>
+    public float DistanceToObstacle(float x, float z, float maxDist)
+    {
+        if (roadPrefab == null) return maxDist;
+
+        EnsureMeasured();
+        if (obstacles.Count == 0) return maxDist;
+
+        float best = maxDist;
+        GetTileRange(z - maxDist, z + maxDist, obsRelMinZ, obsRelMaxZ, out int k0, out int k1);
+
+        for (int k = k0; k <= k1; k++)
+        {
+            float pz = firstRoadZ + k * roadLength;
+            int i = FirstObstacleAtOrAfter(z - maxDist - pz - obstacleMaxSize);
+
+            for (; i < obstacles.Count; i++)
+            {
+                Box b = obstacles[i];
+                if (pz + b.zMin - z >= best) break; // sorted by zMin: nothing later can be closer
+
+                float dx = Mathf.Max(b.xMin - x, 0f, x - b.xMax);
+                float dz = Mathf.Max(pz + b.zMin - z, 0f, z - (pz + b.zMax));
+                if (dx >= best || dz >= best) continue;
+
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d < best) best = d;
+            }
+        }
+        return best;
+    }
+
+    private int FirstObstacleAtOrAfter(float relZ)
+    {
+        int lo = 0, hi = obstacles.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (obstacles[mid].zMin < relZ) lo = mid + 1; else hi = mid;
+        }
+        return lo;
+    }
+    
+    /// <summary>True if the world rectangle touches any prop/tree of the road prefab, on any road tile.</summary>
+    public bool OverlapsObstacle(float xMin, float xMax, float zMin, float zMax)
+    {
+        if (roadPrefab == null) return false;
+
+        EnsureMeasured();
+        if (obstacles.Count == 0) return false;
+
+        GetTileRange(zMin, zMax, obsRelMinZ, obsRelMaxZ, out int k0, out int k1);
+
+        for (int k = k0; k <= k1; k++)
+        {
+            float pz = firstRoadZ + k * roadLength;
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                Box b = obstacles[i];
+                if (b.xMax < xMin || b.xMin > xMax) continue;
+                if (pz + b.zMax < zMin || pz + b.zMin > zMax) continue;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Road tiles repeat every roadLength starting at firstRoadZ (tile 0 = the first road).
+    private void GetTileRange(float zMin, float zMax, float relMin, float relMax, out int k0, out int k1)
+    {
+        k0 = Mathf.Max(0, Mathf.FloorToInt((zMin - firstRoadZ - relMax) / roadLength));
+        k1 = Mathf.FloorToInt((zMax - firstRoadZ - relMin) / roadLength);
+    }
+
+    // ---------------------------------------------------------------- road surface
 
     /// <summary>Road surface height at world X. X beyond the road edge uses the nearest edge height.</summary>
     public bool TrySurfaceY(float worldX, out float y)
@@ -179,7 +376,6 @@ public class RoadSpawner : MonoBehaviour
         int n = surfaceY.Length;
         int start = Mathf.Clamp(Mathf.RoundToInt((worldX - surfaceMinX) / SurfaceStep), 0, n - 1);
 
-        // Nearest sample that actually hit the mesh.
         for (int d = 0; d < n; d++)
         {
             int a = start - d, b = start + d;
@@ -189,17 +385,28 @@ public class RoadSpawner : MonoBehaviour
         return false;
     }
 
-    // Reads the road mesh triangles once and stores the surface height across the road's width.
+    // Uses only the long road meshes and takes the median height along the road,
+    // so trees, props and the bridge deck can't raise the surface.
     private void BuildSurfaceTable(GameObject probe, Bounds bounds)
     {
         var tfs = new List<Transform>();
         var datas = new List<GroundMeshData>();
+        var cache = new Dictionary<Mesh, GroundMeshData>();
 
         foreach (MeshFilter mf in probe.GetComponentsInChildren<MeshFilter>())
         {
             if (mf.sharedMesh == null) continue;
-            GroundMeshData d = GroundMeshData.Build(mf.sharedMesh);
+
+            Renderer r = mf.GetComponent<Renderer>();
+            if (r == null || r.bounds.size.z < surfaceMeshMinLength) continue;
+
+            if (!cache.TryGetValue(mf.sharedMesh, out GroundMeshData d))
+            {
+                d = GroundMeshData.Build(mf.sharedMesh);
+                cache[mf.sharedMesh] = d;
+            }
             if (d == null) continue;
+
             tfs.Add(mf.transform);
             datas.Add(d);
         }
@@ -208,20 +415,20 @@ public class RoadSpawner : MonoBehaviour
         int n = Mathf.CeilToInt(bounds.size.x / SurfaceStep) + 1;
         surfaceY = new float[n];
 
-        float[] zs =
-        {
-            bounds.center.z,
-            bounds.center.z - bounds.size.z * 0.25f,
-            bounds.center.z + bounds.size.z * 0.25f
-        };
+        const int zSamples = 25;
+        var values = new List<float>(zSamples);
 
         for (int i = 0; i < n; i++)
         {
             float x = surfaceMinX + i * SurfaceStep;
-            float best = float.NegativeInfinity;
+            values.Clear();
 
-            for (int m = 0; m < datas.Count; m++)
-                foreach (float z in zs)
+            for (int s = 0; s < zSamples; s++)
+            {
+                float z = Mathf.Lerp(bounds.min.z, bounds.max.z, (s + 0.5f) / zSamples);
+                float best = float.NegativeInfinity;
+
+                for (int m = 0; m < datas.Count; m++)
                 {
                     Vector3 local = tfs[m].InverseTransformPoint(new Vector3(x, tfs[m].position.y, z));
                     if (!datas[m].TryQuery(local.x, local.z, out float ly, out _)) continue;
@@ -230,7 +437,13 @@ public class RoadSpawner : MonoBehaviour
                     if (wy > best) best = wy;
                 }
 
-            surfaceY[i] = float.IsNegativeInfinity(best) ? float.NaN : best;
+                if (!float.IsNegativeInfinity(best)) values.Add(best);
+            }
+
+            if (values.Count == 0) { surfaceY[i] = float.NaN; continue; }
+
+            values.Sort();
+            surfaceY[i] = values[values.Count / 2];
         }
     }
 }

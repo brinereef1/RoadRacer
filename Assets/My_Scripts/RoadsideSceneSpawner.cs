@@ -59,14 +59,27 @@ public class SceneSet
     [Tooltip("Raycast every direct child onto the ground separately.")]
     public bool snapChildren = true;
 
+    [Tooltip("ON: snap to the ground mesh, tilt to the slope; Surface Offset is added on top.\n" +
+            "OFF: no snapping; Surface Offset is the prefab's world Y.")]
     public bool alignToSlope = false;
+
+    [Tooltip("ON (align): extra height above the surface.  OFF: world Y of the prefab.")]
     public float surfaceOffset = 0f;
+
+    [Tooltip("Tree: picked more often and spaced randomly closer together (see the Trees settings).")]
+    public bool isTree = false;
 
     [Header("Flat Ground")]
     public bool requireFlat = true;
 
     [Tooltip("Size across the road (X). Together with Footprint Z this is the area that must be flat.")]
     [Min(1f)] public float footprintWidth = 20f;
+
+    [Tooltip("Half-size (m) of the ground this prefab occupies. Other roadside scenery is kept at least Filler Padding away. Used by fillers; landmarks use their footprint.")]
+    [Min(0f)] public float radius = 1.5f;
+
+    [Tooltip("LANDMARKS: spawn exactly once per ground prefab, somewhere in the middle of it.")]
+    public bool placeOnce = false;
 }
 
 [System.Serializable]
@@ -74,6 +87,10 @@ public class RoadsideLine
 {
     public string name = "Power Poles";
     public GameObject prefab;
+
+    [Tooltip("Optional. Used only for the first element of a run: the start of the line and after any gap (e.g. the bridge). Same settings as the main prefab.")]
+    public GameObject startPrefab;
+
     public bool left = true;
     public bool right = true;
     [Tooltip("Distance from road centre.")]
@@ -82,7 +99,16 @@ public class RoadsideLine
     [Min(2f)] public float spacing = 30f;
     public bool faceRoad = true;
     public float yawOffset = 0f;
+
+    [Tooltip("ON: sit on the road surface, Surface Offset added on top.\nOFF: Surface Offset is the world Y.")]
+    public bool alignToSlope = true;
     public float surfaceOffset = 0f;
+
+    [Tooltip("Space this prefab occupies. Fillers keep away from it.")]
+    [Min(0.1f)] public float radius = 0.75f;
+
+    [Tooltip("Skip slots that touch a prop/tree of the road prefab (this also starts a new run, so the Start Prefab is used next).")]
+    public bool avoidObstacles = false;
 }
 
 public class RoadsideSceneSpawner : MonoBehaviour
@@ -91,31 +117,69 @@ public class RoadsideSceneSpawner : MonoBehaviour
     [SerializeField] private Transform target;
 
     [Header("Road")]
-    [Tooltip("Use the middle of the car's lanes as road centre.")]
     [SerializeField] private bool autoRoadCenter = true;
     [SerializeField] private float roadCenterX = 0f;
 
     [Header("Flat Ground Detection")]
-    [Tooltip("Max height difference (m) allowed across a landmark's footprint.")]
     [SerializeField] private float maxHeightVariation = 1.5f;
-    [Tooltip("Max surface slope (degrees) at any sample point.")]
     [SerializeField] private float maxSlopeDeg = 12f;
-    [Tooltip("Raycast grid size per footprint (5 = 25 rays).")]
     [Range(2, 9)] [SerializeField] private int sampleGrid = 5;
-    [Tooltip("How far forward (m) to search for a flat patch before giving up.")]
     [SerializeField] private float searchAhead = 80f;
     [SerializeField] private float searchStep = 8f;
-    [Tooltip("Different X distances tried at each Z step.")]
     [SerializeField] private int xTriesPerStep = 3;
 
+    [Header("Obstacle Avoidance")]
+    [Tooltip("Empty space kept between a landmark's footprint and other landmarks, fillers and road props.")]
+    [Min(0f)]
+    [SerializeField] private float landmarkClearance = 4f;
+    [Tooltip("Empty space kept between a filler and anything else (other scenery, road props, trees).")]
+    [Min(0f)]
+    [SerializeField] private float fillerPadding = 1.5f;
+
+    [Header("Bridge Exclusion")]
+    [Min(0f)]
+    [SerializeField] private float bridgeMargin = 5f;
+
     [Header("Filler Spacing")]
-    [Tooltip("Minimum distance between consecutive filler prefabs along the road.")]
     [Min(0f)]
     [SerializeField] private float minimumFillerGap = 5f;
-
-    [Tooltip("Divides every filler's Gap After. 1 = as authored, 2.5 = fillers about 2.5x more often.")]
     [Min(0.1f)]
     [SerializeField] private float fillerDensity = 2.5f;
+
+    [Header("Trees (fillers with Is Tree ticked)")]
+    [Min(0f)]
+    [SerializeField] private float treeWeightBoost = 3f;
+    [Min(0.1f)]
+    [SerializeField] private float treeDensity = 2.5f;
+    [Min(0f)]
+    [SerializeField] private float minimumTreeGap = 2f;
+    [Range(0f, 1f)]
+    [SerializeField] private float treeClusterChance = 0.25f;
+    [Tooltip("Spots tried per tree; the one with the most empty space around it wins. Higher = better spacing, slower.")]
+    [Range(1, 30)]
+    [SerializeField] private int treeCandidates = 10;
+    [Tooltip("Candidates are also spread this far forward along Z.")]
+    [Min(0f)]
+    [SerializeField] private float treeSearchZ = 8f;
+    [Tooltip("How far (m) to look for neighbours when scoring empty space.")]
+    [Min(1f)]
+    [SerializeField] private float treeClearanceScan = 12f;
+
+    [Header("Trees Around Landmarks")]
+    [Tooltip("Min/max number of tree fillers placed around each landmark.")]
+    [SerializeField] private Vector2Int treesAroundLandmark = new Vector2Int(2, 5);
+    [Tooltip("Trees are placed up to this far (m) outside the landmark footprint.")]
+    [Min(0f)]
+    [SerializeField] private float landmarkTreeRing = 6f;
+    [Tooltip("Trees around landmarks stay at least this far from the road centre.")]
+    [Min(0f)]
+    [SerializeField] private float treeRoadClearance = 12f;
+
+    [Header("Place Once Landmarks")]
+    [Tooltip("Where in the ground segment (0 = start, 1 = end) a Place Once landmark may be put.")]
+    [SerializeField] private Vector2 onceMiddleRange = new Vector2(0.35f, 0.65f);
+    [Min(1)]
+    [SerializeField] private int onceAttempts = 8;
 
     [Header("Content")]
     [SerializeField] private List<SceneSet> landmarks = new List<SceneSet>();
@@ -131,6 +195,19 @@ public class RoadsideSceneSpawner : MonoBehaviour
         public int segment;
     }
 
+    // Occupied ground rectangles, bucketed along Z so queries stay cheap.
+    private enum Kind : byte { Line, Filler, Landmark }
+
+    private struct Occupied
+    {
+        public float xMin, xMax, zMin, zMax;
+        public int segment;
+        public Kind kind;
+    }
+
+    private const float BucketSize = 20f;
+    private readonly Dictionary<int, List<Occupied>> buckets = new Dictionary<int, List<Occupied>>();
+
     private readonly Dictionary<GameObject, Queue<GameObject>> pools = new Dictionary<GameObject, Queue<GameObject>>();
     private readonly List<Spawned> active = new List<Spawned>();
     private Transform container;
@@ -139,6 +216,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
     private readonly float[] gapEnd = { float.NegativeInfinity, float.NegativeInfinity };
     private readonly List<int>[] recent = { new List<int>(), new List<int>() };
     private float[][] lineNextZ;
+    private bool[][] lineRunOpen;   // true while the current run of a line is continuing
     private float warnTimer;
 
     private bool initialized;
@@ -154,6 +232,8 @@ public class RoadsideSceneSpawner : MonoBehaviour
         EnsureInit();
     }
 
+    // ---------------------------------------------------------------- public API
+
     public void PopulateSegment(float startZ, float endZ)
     {
         if (!EnsureInit()) return;
@@ -163,14 +243,16 @@ public class RoadsideSceneSpawner : MonoBehaviour
         for (int s = 0; s < 2; s++)
             cursor[s] = Mathf.Max(cursor[s], startZ);
 
+        FillLines(startZ, endZ);          // first, so fillers can avoid the poles
+        PlaceOnceLandmarks(startZ, endZ); // reserve the middle before the regular layout
         FillSide(0, endZ);
         FillSide(1, endZ);
-        FillLines(startZ, endZ);
     }
 
     public void ClearSegment(float startZ)
     {
         int key = SegmentKey(startZ);
+
         for (int i = active.Count - 1; i >= 0; i--)
         {
             if (active[i].segment != key) continue;
@@ -179,6 +261,14 @@ public class RoadsideSceneSpawner : MonoBehaviour
             pools[active[i].prefab].Enqueue(active[i].go);
             active.RemoveAt(i);
         }
+
+        var empty = new List<int>();
+        foreach (KeyValuePair<int, List<Occupied>> kv in buckets)
+        {
+            kv.Value.RemoveAll(o => o.segment == key);
+            if (kv.Value.Count == 0) empty.Add(kv.Key);
+        }
+        foreach (int k in empty) buckets.Remove(k);
     }
 
     private static int SegmentKey(float startZ) => Mathf.RoundToInt(startZ);
@@ -205,12 +295,96 @@ public class RoadsideSceneSpawner : MonoBehaviour
         container.SetParent(transform, false);
 
         lineNextZ = new float[lines.Count][];
+        lineRunOpen = new bool[lines.Count][];
         for (int i = 0; i < lines.Count; i++)
+        {
             lineNextZ[i] = new[] { float.NegativeInfinity, float.NegativeInfinity };
+            lineRunOpen[i] = new bool[2];
+        }
 
         initialized = true;
         return true;
     }
+
+    // ---------------------------------------------------------------- occupancy registry
+
+    private void Register(float cx, float cz, float halfW, float halfL, Kind kind)
+    {
+        var o = new Occupied
+        {
+            xMin = cx - halfW, xMax = cx + halfW,
+            zMin = cz - halfL, zMax = cz + halfL,
+            segment = currentSegment,
+            kind = kind
+        };
+
+        int b0 = Mathf.FloorToInt(o.zMin / BucketSize);
+        int b1 = Mathf.FloorToInt(o.zMax / BucketSize);
+        for (int b = b0; b <= b1; b++)
+        {
+            if (!buckets.TryGetValue(b, out List<Occupied> list))
+            {
+                list = new List<Occupied>();
+                buckets[b] = list;
+            }
+            list.Add(o);
+        }
+    }
+
+    private bool OverlapsRegistry(float xMin, float xMax, float zMin, float zMax, bool ignoreLines)
+    {
+        int b0 = Mathf.FloorToInt(zMin / BucketSize);
+        int b1 = Mathf.FloorToInt(zMax / BucketSize);
+
+        for (int b = b0; b <= b1; b++)
+        {
+            if (!buckets.TryGetValue(b, out List<Occupied> list)) continue;
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                Occupied o = list[i];
+                if (ignoreLines && o.kind == Kind.Line) continue;
+                if (o.xMax < xMin || o.xMin > xMax || o.zMax < zMin || o.zMin > zMax) continue;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private float RegistryDistance(float x, float z, float cap)
+    {
+        float best = cap;
+        int b0 = Mathf.FloorToInt((z - cap) / BucketSize);
+        int b1 = Mathf.FloorToInt((z + cap) / BucketSize);
+
+        for (int b = b0; b <= b1; b++)
+        {
+            if (!buckets.TryGetValue(b, out List<Occupied> list)) continue;
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                Occupied o = list[i];
+                float dx = Mathf.Max(o.xMin - x, 0f, x - o.xMax);
+                float dz = Mathf.Max(o.zMin - z, 0f, z - o.zMax);
+                if (dx >= best || dz >= best) continue;
+
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d < best) best = d;
+            }
+        }
+        return best;
+    }
+
+    // Distance from a point to the nearest other object (scenery or road prefab prop), capped.
+    private float Clearance(float x, float z)
+    {
+        float d = RegistryDistance(x, z, treeClearanceScan);
+        if (roadSpawner != null)
+            d = Mathf.Min(d, roadSpawner.DistanceToObstacle(x, z, treeClearanceScan));
+        return d;
+    }
+
+    // ---------------------------------------------------------------- layout
 
     private void FillSide(int side, float endZ)
     {
@@ -233,23 +407,46 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
                 if (z > endZ) { cursor[side] = endZ; break; }
 
-                if (!PlaceSet(f, side, z))
+                // Nothing roadside inside the bridge zone: jump past it.
+                if (roadSpawner != null &&
+                    roadSpawner.OverlapsBridge(z - f.footprintZ * 0.5f - bridgeMargin,
+                                               z + f.footprintZ * 0.5f + bridgeMargin,
+                                               out float bridgeEnd))
                 {
-                    cursor[side] += f.footprintZ;
+                    cursor[side] = Mathf.Max(cursor[side] + 1f, bridgeEnd + bridgeMargin);
+                    continue;
+                }
+
+                if (!TryPlaceFiller(f, side, z, endZ))
+                {
+                    // Blocked or no ground: nudge forward and try again.
+                    cursor[side] += Mathf.Max(2f, f.footprintZ * 0.5f);
                     continue;
                 }
 
                 float density = Mathf.Max(0.1f, fillerDensity);
+                float minG = Mathf.Min(f.gapAfter.x, f.gapAfter.y) / density;
+                float maxG = Mathf.Max(f.gapAfter.x, f.gapAfter.y) / density;
+                float floorGap = minimumFillerGap;
 
-                float minGap = Mathf.Max(
-                    minimumFillerGap,
-                    Mathf.Min(f.gapAfter.x, f.gapAfter.y) / density);
+                if (f.isTree)
+                {
+                    float td = Mathf.Max(0.1f, treeDensity);
+                    minG /= td;
+                    maxG /= td;
+                    floorGap = minimumTreeGap;
 
-                float maxGap = Mathf.Max(
-                    minGap,
-                    Mathf.Max(f.gapAfter.x, f.gapAfter.y) / density);
+                    if (Random.value < treeClusterChance)
+                    {
+                        minG *= 0.3f;
+                        maxG *= 0.5f;
+                    }
+                }
 
-                cursor[side] += f.footprintZ + Random.Range(minGap, maxGap);
+                minG = Mathf.Max(floorGap, minG);
+                maxG = Mathf.Max(minG, maxG);
+
+                cursor[side] += f.footprintZ + Random.Range(minG, maxG);
             }
             else
             {
@@ -274,23 +471,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
                 if (z + s.footprintZ * 0.5f > endZ) { cursor[side] = endZ; break; }
 
-                float yaw;
-
-                if (string.Equals(
-                    s.name?.Trim(),
-                    "Factory",
-                    System.StringComparison.OrdinalIgnoreCase))
-                {
-                    yaw = side == 1 ? 0f : -180f;
-                }
-                else
-                {
-                    yaw = (s.faceRoad
-                        ? FaceRoadYaw(side)
-                        : Random.Range(0f, 360f)) + s.yawOffset;
-                }
-
-                if (!Spawn(s.prefab, x, z, yaw, s.surfaceOffset, s.alignToSlope, s.snapChildren))
+                if (!SpawnLandmark(s, side, x, z))
                 {
                     cursor[side] += 20f;
                     continue;
@@ -304,6 +485,8 @@ public class RoadsideSceneSpawner : MonoBehaviour
             }
         }
     }
+
+    // ---------------------------------------------------------------- lines
 
     private void FillLines(float startZ, float endZ)
     {
@@ -319,49 +502,256 @@ public class RoadsideSceneSpawner : MonoBehaviour
                 if (side == 0 && !line.left) continue;
                 if (side == 1 && !line.right) continue;
 
-                if (lineNextZ[i][side] < first) lineNextZ[i][side] = first;
+                if (lineNextZ[i][side] < first)
+                {
+                    lineNextZ[i][side] = first;
+                    lineRunOpen[i][side] = false;
+                }
 
                 while (lineNextZ[i][side] < endZ)
                 {
                     float z = lineNextZ[i][side];
+                    lineNextZ[i][side] += line.spacing;
+
+                    // Bridge zone: nothing spawns, and the run restarts after it.
+                    if (roadSpawner != null &&
+                        roadSpawner.OverlapsBridge(z - bridgeMargin, z + bridgeMargin, out _))
+                    {
+                        lineRunOpen[i][side] = false;
+                        continue;
+                    }
+
                     float dir = side == 0 ? -1f : 1f;
                     float x = roadCenterX + dir * (line.xDistance + Random.Range(-line.jitterX, line.jitterX));
                     float yaw = line.faceRoad ? FaceRoadYaw(side) + line.yawOffset : line.yawOffset;
+                    float r = Mathf.Max(0.1f, line.radius);
 
-                    SpawnOnRoad(line.prefab, x, z, yaw, line.surfaceOffset);
-                    lineNextZ[i][side] += line.spacing;
+                    if (line.avoidObstacles && roadSpawner != null &&
+                        roadSpawner.OverlapsObstacle(x - r, x + r, z - r, z + r))
+                    {
+                        lineRunOpen[i][side] = false;
+                        continue;
+                    }
+
+                    // First element of a run uses the start prefab (if any).
+                    GameObject prefab = (!lineRunOpen[i][side] && line.startPrefab != null)
+                        ? line.startPrefab
+                        : line.prefab;
+
+                    if (SpawnOnRoad(prefab, x, z, yaw, line.surfaceOffset, line.alignToSlope))
+                    {
+                        Register(x, z, r, r, Kind.Line);
+                        lineRunOpen[i][side] = true;
+                    }
+                    else
+                    {
+                        lineRunOpen[i][side] = false;
+                    }
                 }
             }
         }
     }
 
-    private bool SpawnOnRoad(GameObject prefab, float x, float z, float yaw, float surfaceOffset)
+    // Lines: ON = road surface height + offset, OFF = offset is the world Y.
+    private bool SpawnOnRoad(GameObject prefab, float x, float z, float yaw, float surfaceOffset, bool align)
     {
-        if (roadSpawner == null || !roadSpawner.TrySurfaceY(x, out float y))
-            return Spawn(prefab, x, z, yaw, surfaceOffset, false, false);
+        Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
 
-        GameObject go = Get(prefab);
-        SceneSetInstance inst = go.GetComponent<SceneSetInstance>();
-        if (inst != null) inst.ResetKids();
+        if (!align)
+        {
+            Place(prefab, new Vector3(x, surfaceOffset, z), rot, false, 0f);
+            return true;
+        }
 
-        go.transform.SetPositionAndRotation(
-            new Vector3(x, y + surfaceOffset, z), Quaternion.Euler(0f, yaw, 0f));
-        go.SetActive(true);
+        if (roadSpawner != null && roadSpawner.TrySurfaceY(x, out float y))
+        {
+            Place(prefab, new Vector3(x, y + surfaceOffset, z), rot, false, 0f);
+            return true;
+        }
 
-        active.Add(new Spawned { go = go, prefab = prefab, segment = currentSegment });
+        return Spawn(prefab, x, z, yaw, surfaceOffset, true, false);
+    }
+
+    // ---------------------------------------------------------------- fillers
+
+    private bool TryPlaceFiller(SceneSet f, int side, float z, float endZ)
+    {
+        float dir = side == 0 ? -1f : 1f;
+        int tries = f.isTree ? Mathf.Max(1, treeCandidates) : 4;
+
+        bool found = false;
+        float bestScore = float.NegativeInfinity;
+        float bx = 0f, bz = 0f;
+
+        for (int t = 0; t < tries; t++)
+        {
+            float x = roadCenterX + dir * Random.Range(f.xDistance.x, f.xDistance.y);
+            float cz = f.isTree ? z + Random.Range(0f, treeSearchZ) : z;
+            if (cz > endZ) continue;
+
+            if (!FillerFree(f, x, cz)) continue;
+            if (!SampleGround(x, cz, out _, out _)) continue;
+
+            // Trees: keep the candidate with the most empty space around it.
+            float score = f.isTree ? Clearance(x, cz) : 0f;
+            if (!found || score > bestScore)
+            {
+                found = true;
+                bestScore = score;
+                bx = x;
+                bz = cz;
+            }
+
+            if (!f.isTree) break;
+        }
+
+        return found && CommitFiller(f, side, bx, bz);
+    }
+
+    private bool TryPlaceFillerAt(SceneSet f, int side, float x, float z)
+    {
+        return FillerFree(f, x, z) && CommitFiller(f, side, x, z);
+    }
+
+    private bool FillerFree(SceneSet f, float x, float z)
+    {
+        float r = Mathf.Max(0.1f, f.radius) + fillerPadding;
+
+        if (roadSpawner != null)
+        {
+            if (roadSpawner.OverlapsBridge(z - r - bridgeMargin, z + r + bridgeMargin, out _)) return false;
+            if (roadSpawner.OverlapsObstacle(x - r, x + r, z - r, z + r)) return false;
+        }
+
+        return !OverlapsRegistry(x - r, x + r, z - r, z + r, false);
+    }
+
+    private bool CommitFiller(SceneSet f, int side, float x, float z)
+    {
+        float yaw = (f.faceRoad ? FaceRoadYaw(side) : Random.Range(0f, 360f)) + f.yawOffset;
+
+        if (!Spawn(f.prefab, x, z, yaw, f.surfaceOffset, f.alignToSlope, f.snapChildren))
+            return false;
+
+        float r = Mathf.Max(0.1f, f.radius);
+        Register(x, z, r, r, Kind.Filler);
         return true;
     }
 
-    private bool PlaceSet(SceneSet s, int side, float z)
+    private SceneSet PickTreeFiller(int side)
     {
-        if (s.prefab == null) return true;
+        float total = 0f;
+        foreach (SceneSet s in fillers)
+            if (s.isTree && SideOk(s, side)) total += s.weight;
+        if (total <= 0f) return null;
 
-        float dir = side == 0 ? -1f : 1f;
-        float x = roadCenterX + dir * Random.Range(s.xDistance.x, s.xDistance.y);
-        float yaw = (s.faceRoad ? FaceRoadYaw(side) : Random.Range(0f, 360f)) + s.yawOffset;
-
-        return Spawn(s.prefab, x, z, yaw, s.surfaceOffset, s.alignToSlope, s.snapChildren);
+        float roll = Random.value * total;
+        foreach (SceneSet s in fillers)
+        {
+            if (!s.isTree || !SideOk(s, side)) continue;
+            roll -= s.weight;
+            if (roll <= 0f) return s;
+        }
+        return null;
     }
+
+    // ---------------------------------------------------------------- landmarks
+
+    private float LandmarkYaw(SceneSet s, int side)
+    {
+        if (string.Equals(s.name?.Trim(), "Factory", System.StringComparison.OrdinalIgnoreCase))
+            return side == 1 ? 0f : -180f;
+
+        return (s.faceRoad ? FaceRoadYaw(side) : Random.Range(0f, 360f)) + s.yawOffset;
+    }
+
+    private bool SpawnLandmark(SceneSet s, int side, float x, float z)
+    {
+        if (!Spawn(s.prefab, x, z, LandmarkYaw(s, side), s.surfaceOffset, s.alignToSlope, s.snapChildren))
+            return false;
+
+        Register(x, z, s.footprintWidth * 0.5f, s.footprintZ * 0.5f, Kind.Landmark);
+        SpawnTreesAround(s, side, x, z);
+        return true;
+    }
+
+    private void SpawnTreesAround(SceneSet s, int side, float x, float z)
+    {
+        int count = Random.Range(treesAroundLandmark.x, treesAroundLandmark.y + 1);
+        if (count <= 0) return;
+
+        float halfW = s.footprintWidth * 0.5f;
+        float halfL = s.footprintZ * 0.5f;
+        float ring = Mathf.Max(0f, landmarkTreeRing);
+
+        int placed = 0;
+        int attempts = count * 6;
+
+        for (int a = 0; a < attempts && placed < count; a++)
+        {
+            SceneSet tree = PickTreeFiller(side);
+            if (tree == null) return;
+
+            float r = Mathf.Max(0.1f, tree.radius) + fillerPadding;
+            float gap = Random.Range(0f, ring);
+            float sign = Random.value < 0.5f ? -1f : 1f;
+
+            float tx, tz;
+            if (Random.value < 0.5f)
+            {
+                // Beside the landmark.
+                tx = x + sign * (halfW + r + gap);
+                tz = z + Random.Range(-halfL - ring, halfL + ring);
+            }
+            else
+            {
+                // In front of / behind the landmark.
+                tz = z + sign * (halfL + r + gap);
+                tx = x + Random.Range(-halfW - ring, halfW + ring);
+            }
+
+            if (Mathf.Abs(tx - roadCenterX) < treeRoadClearance) continue;
+
+            if (TryPlaceFillerAt(tree, side, tx, tz)) placed++;
+        }
+    }
+
+    // One landmark per ground prefab, somewhere in the middle of it.
+    private void PlaceOnceLandmarks(float startZ, float endZ)
+    {
+        for (int i = 0; i < landmarks.Count; i++)
+        {
+            SceneSet s = landmarks[i];
+            if (!s.placeOnce || s.prefab == null) continue;
+
+            int firstSide = s.side == RoadSide.Left ? 0
+                          : s.side == RoadSide.Right ? 1
+                          : (Random.value < 0.5f ? 0 : 1);
+            int sidesToTry = s.side == RoadSide.Either ? 2 : 1;
+
+            float halfL = s.footprintZ * 0.5f;
+            bool placed = false;
+
+            for (int k = 0; k < sidesToTry && !placed; k++)
+            {
+                int side = (firstSide + k) % 2;
+
+                for (int attempt = 0; attempt < Mathf.Max(1, onceAttempts) && !placed; attempt++)
+                {
+                    float t = Random.Range(onceMiddleRange.x, onceMiddleRange.y);
+                    float targetZ = Mathf.Lerp(startZ, endZ, t);
+
+                    FlatResult res = FindFlatSpot(s, side, targetZ - halfL, out float x, out float z);
+                    if (res != FlatResult.Found) continue;
+                    if (z - halfL < startZ || z + halfL > endZ) continue;
+
+                    placed = SpawnLandmark(s, side, x, z);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- picking
 
     private static float FaceRoadYaw(int side) => side == 0 ? 90f : -90f;
 
@@ -389,29 +779,13 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return -1;
     }
 
-    private SceneSet PickWeighted(List<SceneSet> list, int side, bool useCooldown)
-    {
-        float total = 0f;
-        foreach (SceneSet s in list)
-            if (SideOk(s, side)) total += s.weight;
-        if (total <= 0f) return null;
-
-        float roll = Random.value * total;
-        foreach (SceneSet s in list)
-        {
-            if (!SideOk(s, side)) continue;
-            roll -= s.weight;
-            if (roll <= 0f) return s;
-        }
-        return null;
-    }
-
     private bool SideOk(SceneSet s, int side) =>
         s.prefab != null && s.weight > 0f &&
         (s.side == RoadSide.Either || (side == 0 ? s.side == RoadSide.Left : s.side == RoadSide.Right));
 
     private bool Eligible(SceneSet s, int side, int index)
     {
+        if (s.placeOnce) return false; // handled by PlaceOnceLandmarks
         if (!SideOk(s, side)) return false;
 
         List<int> r = recent[side];
@@ -421,8 +795,44 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return true;
     }
 
+    private float PickWeight(SceneSet s) => s.weight * (s.isTree ? treeWeightBoost : 1f);
+
+    private SceneSet PickWeightedFitting(List<SceneSet> list, int side, float availableZ)
+    {
+        float total = 0f;
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            SceneSet s = list[i];
+            if (SideOk(s, side) && s.footprintZ <= availableZ)
+                total += PickWeight(s);
+        }
+
+        if (total <= 0f)
+            return null;
+
+        float roll = Random.value * total;
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            SceneSet s = list[i];
+            if (!SideOk(s, side) || s.footprintZ > availableZ)
+                continue;
+
+            roll -= PickWeight(s);
+            if (roll <= 0f)
+                return s;
+        }
+
+        return null;
+    }
+
+    // ---------------------------------------------------------------- spawning
+
+    // Align ON : snap to the ground mesh, tilt to the slope, offset added on top.
+    // Align OFF: no snapping, offset is the world Y.
     private bool Spawn(GameObject prefab, float x, float z, float yaw,
-                    float surfaceOffset, bool alignSlope, bool snapKids)
+                       float surfaceOffset, bool alignSlope, bool snapKids)
     {
         if (!SampleGround(x, z, out Vector3 hitPoint, out Vector3 hitNormal))
         {
@@ -436,23 +846,37 @@ public class RoadsideSceneSpawner : MonoBehaviour
         }
 
         Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
-        if (alignSlope)
-            rot = Quaternion.FromToRotation(Vector3.up, hitNormal) * rot;
+        Vector3 pos;
 
+        if (alignSlope)
+        {
+            rot = Quaternion.FromToRotation(Vector3.up, hitNormal) * rot;
+            pos = hitPoint + Vector3.up * surfaceOffset;
+        }
+        else
+        {
+            pos = new Vector3(x, surfaceOffset, z);
+        }
+
+        Place(prefab, pos, rot, alignSlope && snapKids, surfaceOffset);
+        return true;
+    }
+
+    private void Place(GameObject prefab, Vector3 pos, Quaternion rot, bool snapKids, float kidOffset)
+    {
         GameObject go = Get(prefab);
         SceneSetInstance inst = go.GetComponent<SceneSetInstance>();
         if (inst != null) inst.ResetKids();
 
-        go.transform.SetPositionAndRotation(hitPoint + Vector3.up * surfaceOffset, rot);
+        go.transform.SetPositionAndRotation(pos, rot);
         go.SetActive(true);
 
-        if (snapKids && inst != null) SnapChildren(go.transform, inst);
+        if (snapKids && inst != null) SnapChildren(go.transform, inst, kidOffset);
 
         active.Add(new Spawned { go = go, prefab = prefab, segment = currentSegment });
-        return true;
     }
 
-    private void SnapChildren(Transform root, SceneSetInstance inst)
+    private void SnapChildren(Transform root, SceneSetInstance inst, float offset)
     {
         foreach (Transform kid in inst.Kids)
         {
@@ -461,13 +885,12 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
             if (SampleGround(p.x, p.z, out Vector3 hitPoint, out _))
             {
-                p.y = hitPoint.y + relY;
+                p.y = hitPoint.y + relY + offset;
                 kid.position = p;
             }
         }
     }
 
-    
     private GameObject Get(GameObject prefab)
     {
         if (!pools.TryGetValue(prefab, out Queue<GameObject> q))
@@ -484,6 +907,8 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return go;
     }
 
+    // ---------------------------------------------------------------- landmark placement checks
+
     private enum FlatResult { Found, None, NotReady }
 
     private FlatResult FindFlatSpot(SceneSet s, int side, float startZ, out float x, out float z)
@@ -492,7 +917,8 @@ public class RoadsideSceneSpawner : MonoBehaviour
         x = roadCenterX + dir * Random.Range(s.xDistance.x, s.xDistance.y);
         z = startZ + s.footprintZ * 0.5f;
 
-        if (!s.requireFlat) return FlatResult.Found;
+        float halfW = s.footprintWidth * 0.5f;
+        float halfL = s.footprintZ * 0.5f;
 
         bool first = true;
         for (float off = 0f; off <= searchAhead; off += searchStep)
@@ -500,9 +926,20 @@ public class RoadsideSceneSpawner : MonoBehaviour
             for (int t = 0; t < Mathf.Max(1, xTriesPerStep); t++)
             {
                 float cx = roadCenterX + dir * Random.Range(s.xDistance.x, s.xDistance.y);
-                float cz = startZ + s.footprintZ * 0.5f + off;
+                float cz = startZ + halfL + off;
 
-                bool flat = IsFlat(cx, cz, s.footprintWidth * 0.5f, s.footprintZ * 0.5f, out bool missing);
+                bool ok;
+                bool missing = false;
+
+                if (s.requireFlat)
+                {
+                    ok = IsFlat(cx, cz, halfW, halfL, out missing);
+                }
+                else
+                {
+                    ok = SampleGround(cx, cz, out _, out _);
+                    missing = !ok;
+                }
 
                 if (missing)
                 {
@@ -511,15 +948,33 @@ public class RoadsideSceneSpawner : MonoBehaviour
                 }
 
                 first = false;
-                if (flat)
-                {
-                    x = cx;
-                    z = cz;
-                    return FlatResult.Found;
-                }
+                if (!ok) continue;
+
+                if (IsBlocked(cx, cz, halfW, halfL)) continue;
+
+                x = cx;
+                z = cz;
+                return FlatResult.Found;
             }
         }
         return FlatResult.None;
+    }
+
+    private bool IsBlocked(float cx, float cz, float halfW, float halfL)
+    {
+        float c = landmarkClearance;
+
+        // Other landmarks and fillers (poles/lamps are ignored for landmarks).
+        if (OverlapsRegistry(cx - halfW - c, cx + halfW + c, cz - halfL - c, cz + halfL + c, true))
+            return true;
+
+        if (roadSpawner == null) return false;
+
+        if (roadSpawner.OverlapsBridge(cz - halfL - bridgeMargin, cz + halfL + bridgeMargin, out _))
+            return true;
+
+        return roadSpawner.OverlapsObstacle(cx - halfW - c, cx + halfW + c,
+                                            cz - halfL - c, cz + halfL + c);
     }
 
     private bool IsFlat(float cx, float cz, float halfW, float halfL, out bool missing)
@@ -552,35 +1007,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return true;
     }
 
-    private SceneSet PickWeightedFitting(List<SceneSet> list, int side, float availableZ)
-    {
-        float total = 0f;
-
-        for (int i = 0; i < list.Count; i++)
-        {
-            SceneSet s = list[i];
-            if (SideOk(s, side) && s.footprintZ <= availableZ)
-                total += s.weight;
-        }
-
-        if (total <= 0f)
-            return null;
-
-        float roll = Random.value * total;
-
-        for (int i = 0; i < list.Count; i++)
-        {
-            SceneSet s = list[i];
-            if (!SideOk(s, side) || s.footprintZ > availableZ)
-                continue;
-
-            roll -= s.weight;
-            if (roll <= 0f)
-                return s;
-        }
-
-        return null;
-    }
+    // ---------------------------------------------------------------- ground mesh
 
     public void RegisterGround(GameObject ground)
     {
