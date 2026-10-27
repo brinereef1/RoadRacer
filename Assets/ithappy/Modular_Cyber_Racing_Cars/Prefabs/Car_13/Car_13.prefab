@@ -23,6 +23,7 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8597858618129507974}
+  serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
@@ -48,13 +49,13 @@ Transform:
   - {fileID: 3165304506477192794}
   - {fileID: 868994420285908146}
   m_Father: {fileID: 0}
-  m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &83128861967291396
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 80838271409432745, guid: 8e80222def2dd684ea5f15834706ea2b, type: 3}
@@ -110,6 +111,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 8e80222def2dd684ea5f15834706ea2b, type: 3}
 --- !u!4 &15873343147818157 stripped
 Transform:
@@ -121,6 +125,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 1608725777686727306, guid: b986e81171275504396d9b5724bdd2f5, type: 3}
@@ -172,6 +177,9 @@ PrefabInstance:
       value: Car_13_Turbine
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: b986e81171275504396d9b5724bdd2f5, type: 3}
 --- !u!4 &1823876235750525474 stripped
 Transform:
@@ -183,6 +191,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 3781269255551493607, guid: 33a7b81d2047f9e44ad9fa0d7e318d5c, type: 3}
@@ -234,6 +243,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 33a7b81d2047f9e44ad9fa0d7e318d5c, type: 3}
 --- !u!4 &3040348705491761283 stripped
 Transform:
@@ -245,6 +257,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 5135949752300479575, guid: 33457eea313026d4782d41cfe81e3f0c, type: 3}
@@ -300,6 +313,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 33457eea313026d4782d41cfe81e3f0c, type: 3}
 --- !u!4 &6867696060857093722 stripped
 Transform:
@@ -311,6 +327,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 158110055998037210, guid: bd72c57ba65f6ce4ab11ace8f99db3df, type: 3}
@@ -362,6 +379,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: bd72c57ba65f6ce4ab11ace8f99db3df, type: 3}
 --- !u!4 &3157561772863765449 stripped
 Transform:
@@ -373,6 +393,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 2705586276729307518, guid: 6ffcc72efe23e674187b3ebf2b05437d, type: 3}
@@ -424,6 +445,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 6ffcc72efe23e674187b3ebf2b05437d, type: 3}
 --- !u!4 &480394167051869395 stripped
 Transform:
@@ -435,6 +459,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 6971475918823506007, guid: 69470ba903993b84dafc94de081c44b9, type: 3}
@@ -486,6 +511,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 69470ba903993b84dafc94de081c44b9, type: 3}
 --- !u!4 &4861340936617473731 stripped
 Transform:
@@ -497,6 +525,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 2321920563461650407, guid: dd2e9779963870b4c8112d54309ef240, type: 3}
@@ -548,6 +577,9 @@ PrefabInstance:
       value: Car_13_Wheel_FR
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: dd2e9779963870b4c8112d54309ef240, type: 3}
 --- !u!4 &868994420285908146 stripped
 Transform:
@@ -559,6 +591,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 8640501400662429236, guid: 9aa5dba5462a9ca4c8c7b06a4dd47d45, type: 3}
@@ -610,6 +643,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 9aa5dba5462a9ca4c8c7b06a4dd47d45, type: 3}
 --- !u!4 &5904221821284784087 stripped
 Transform:
@@ -621,6 +657,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 2361706431864828147, guid: 23f15e89418269f40a2cd5c99ff9bca6, type: 3}
@@ -676,6 +713,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 23f15e89418269f40a2cd5c99ff9bca6, type: 3}
 --- !u!4 &1263814653508451501 stripped
 Transform:
@@ -687,6 +727,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 2452875964449815014, guid: d58a17465f2b1ed459e156ce4b95859c, type: 3}
@@ -738,6 +779,9 @@ PrefabInstance:
       value: Car_13_Headlight_Cool
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d58a17465f2b1ed459e156ce4b95859c, type: 3}
 --- !u!4 &6940984749945138962 stripped
 Transform:
@@ -749,6 +793,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 7192017551597866763, guid: 3ac0221b4ca3e6d438f05243bacc2ccb, type: 3}
@@ -800,6 +845,9 @@ PrefabInstance:
       value: Car_13_FrontBumper_Cool
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 3ac0221b4ca3e6d438f05243bacc2ccb, type: 3}
 --- !u!4 &2747699267157325326 stripped
 Transform:
@@ -811,6 +859,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 7412548462931640444, guid: cfbafa3b6facee740a2ec36fd18f4943, type: 3}
@@ -862,6 +911,9 @@ PrefabInstance:
       value: Car_13_Engine
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: cfbafa3b6facee740a2ec36fd18f4943, type: 3}
 --- !u!4 &3384748710896461126 stripped
 Transform:
@@ -873,6 +925,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 165023705444285168, guid: a38c2cee80a05d84bbd7cb126cbf95c5, type: 3}
@@ -928,6 +981,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: a38c2cee80a05d84bbd7cb126cbf95c5, type: 3}
 --- !u!4 &5296612231601800149 stripped
 Transform:
@@ -939,6 +995,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 1724494307197116671, guid: 88e95956e07225044be5c6e38cfc7217, type: 3}
@@ -990,6 +1047,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 88e95956e07225044be5c6e38cfc7217, type: 3}
 --- !u!4 &5547034414046550668 stripped
 Transform:
@@ -1001,6 +1061,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 4668131100646646130, guid: c101b418c763fbe4da8c78b13727bdd5, type: 3}
@@ -1052,17 +1113,50 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4668131100646646130, guid: c101b418c763fbe4da8c78b13727bdd5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2355603859802643173}
   m_SourcePrefab: {fileID: 100100000, guid: c101b418c763fbe4da8c78b13727bdd5, type: 3}
 --- !u!4 &1287109474144495628 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5441289722008665032, guid: c101b418c763fbe4da8c78b13727bdd5, type: 3}
   m_PrefabInstance: {fileID: 6512173257366655940}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1916118448994022070 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4668131100646646130, guid: c101b418c763fbe4da8c78b13727bdd5, type: 3}
+  m_PrefabInstance: {fileID: 6512173257366655940}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &2355603859802643173
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1916118448994022070}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 2.0601666, y: 0.9806607, z: 4.0260487}
+  m_Center: {x: 0.020341039, y: 0.7009897, z: -0.087105334}
 --- !u!1001 &7682027755768329291
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 6222175544844484231, guid: 316d9dea2db3d734e9542f5cd3ee5cf4, type: 3}
@@ -1114,6 +1208,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 316d9dea2db3d734e9542f5cd3ee5cf4, type: 3}
 --- !u!4 &4003208137730461814 stripped
 Transform:
@@ -1125,6 +1222,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 2859669056793887194, guid: cd784cb87478e5e41b3f02b54909c41b, type: 3}
@@ -1176,6 +1274,9 @@ PrefabInstance:
       value: Car_13_FogLight
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: cd784cb87478e5e41b3f02b54909c41b, type: 3}
 --- !u!4 &6204030362587785883 stripped
 Transform:
@@ -1187,6 +1288,7 @@ PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
+    serializedVersion: 3
     m_TransformParent: {fileID: 1933220441835402859}
     m_Modifications:
     - target: {fileID: 6254429173123958902, guid: c99c7705e516e41418bda3194ae7d82e, type: 3}
@@ -1238,6 +1340,9 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c99c7705e516e41418bda3194ae7d82e, type: 3}
 --- !u!4 &3165304506477192794 stripped
 Transform:

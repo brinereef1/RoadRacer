@@ -481,6 +481,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c1887c91b72fb2d40a0c1acb2c92aabd, type: 3}
+--- !u!1 &823023738 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6896018160630857997, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
+  m_PrefabInstance: {fileID: 1884289777}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0
@@ -721,7 +726,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 10
+    radius: 15
     placeOnce: 1
   - name: CornHouse
     prefab: {fileID: 8350741803381528050, guid: 5ce009fcfdec9914bbe004cc90d757e3, type: 3}
@@ -775,7 +780,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 10
+    radius: 15
     placeOnce: 0
   - name: House3
     prefab: {fileID: 7339601568197282645, guid: f0d0297ca5ba4ea40a199fef9e91f877, type: 3}
@@ -793,7 +798,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 10
+    radius: 15
     placeOnce: 0
   - name: PetrolPump
     prefab: {fileID: 5082423161663290155, guid: efed6ee2b72090e49aa8c57464d9c9e0, type: 3}
@@ -811,7 +816,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 10
+    radius: 15
     placeOnce: 1
   fillers:
   - name: rock1
@@ -933,6 +938,8 @@ MonoBehaviour:
     surfaceOffset: 0
     radius: 0.75
     avoidObstacles: 0
+  populateBudgetMs: 2
+  panicDistance: 150
 --- !u!4 &1027699404 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8520747390000877284, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
@@ -1032,6 +1039,27 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6122717731796802487, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
   m_PrefabInstance: {fileID: 1884289777}
   m_PrefabAsset: {fileID: 0}
+--- !u!65 &1176861046
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 823023738}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1.9632888, y: 0.9119389, z: 3.8415346}
+  m_Center: {x: -0.0062179565, y: 0.6082542, z: -0.0040965676}
 --- !u!1 &1273846588
 GameObject:
   m_ObjectHideFlags: 0
@@ -1197,13 +1225,72 @@ MonoBehaviour:
   - {fileID: 8041845472225106855, guid: 2769a4e85e7f8cb4c8e5abbb8d384a72, type: 3}
   - {fileID: 4671860573713437897, guid: 9067a8c8f1c4214409eedda46206e870, type: 3}
   target: {fileID: 1146828689}
-  spawnAheadDistance: 80
+  spawnAheadDistance: 70
   despawnBehindDistance: 20
-  spawnGapZ: {x: 15, y: 35}
-  minLaneGapZ: 12
+  spawnGapZ: {x: 15, y: 40}
+  minLaneGapZ: 20
   trafficSpeedKmph: {x: 20, y: 55}
   spawnY: 0
   facingYaw: 0
+  enableLaneChanges: 1
+  laneChangeInterval: {x: 2, y: 4}
+  laneChangesPerCar: {x: 1, y: 4}
+  laneChangeDuration: 1.2
+  maxLaneChangeYaw: 10
+  clearAhead: 14
+  clearBehind: 10
+  closingTime: 2
+  playerClearance: 20
+  overtakeWhenBlocked: 1
+  changeWhenPlayerBehind: 1
+  triggerTime: {x: 1.6, y: 3}
+  baseTriggerDistance: 25
+  maxTriggerDistance: 70
+  minTriggerDistance: 8
+  enableCutIn: 1
+  aggressiveChance: 1
+  cutInNearestCount: 2
+  cutInLaneRange: 1
+  minCutInDistance: 10
+  cutInMaxDistance: 60
+  playerReactionTime: 0.5
+  cutInCooldown: {x: 1, y: 3.5}
+  maxSimultaneousCutIns: 2
+  carLength: 5
+  minFollowGap: 3
+  headwayTime: 1
+  brakeDecel: 8
+  accel: 5
+  lateralOverlapFactor: 0.85
+  difficultyRamp: 1
+  rampDistance: 3000
+  maxDensityMultiplier: 2
+  spawnAheadSeconds: 4
+  slowChance: 0.15
+  slowSpeedKmph: {x: 20, y: 35}
+  fastChance: 0.25
+  fastSpeedKmph: {x: 70, y: 110}
+  fastPlayerRatio: 0.85
+  speedDrift: 0.3
+  enableHardBraking: 1
+  hardBrakerShare: 0.25
+  hardBrakeChance: 0.35
+  hardBrakeCheckInterval: {x: 2, y: 5}
+  hardBrakeDuration: {x: 0.8, y: 1.8}
+  hardBrakeSpeedFactor: 0.2
+  hardBrakeMinDistance: 25
+  hardBrakeMaxDistance: 90
+  erraticChance: 0.5
+  erraticChanges: {x: 3, y: 7}
+  erraticInterval: {x: 0.8, y: 2.5}
+  signalTime: {x: 0.4, y: 0.8}
+  cutInSignalTime: {x: 0.25, y: 0.45}
+  signalYaw: 3
+  formationChance: 0.2
+  formationOpenLanes: {x: 1, y: 2}
+  formationStagger: 6
+  formationRecovery: {x: 25, y: 45}
+  gapCloserChance: 0.35
 --- !u!4 &1300435155
 Transform:
   m_ObjectHideFlags: 0
@@ -1451,6 +1538,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8678780734496666100, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1146828688}
+    - targetCorrespondingSourceObject: {fileID: 6896018160630857997, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1176861046}
   m_SourcePrefab: {fileID: 100100000, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
 --- !u!1 &102997792289177240
 GameObject:

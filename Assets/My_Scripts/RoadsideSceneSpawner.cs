@@ -228,6 +228,22 @@ public class RoadsideSceneSpawner : MonoBehaviour
     private bool initFailed;
     private int currentSegment;
 
+    [Header("Time Slicing")]
+    [Tooltip("Max milliseconds per frame spent placing scenery.")]
+    [SerializeField] private float populateBudgetMs = 2f;
+    [Tooltip("If the car is this close (m) to an unfilled segment, ignore the budget and finish immediately.")]
+    [SerializeField] private float panicDistance = 150f;
+
+    private class SegmentJob
+    {
+        public float startZ, endZ;
+        public int key;
+        public int stage; // 0 = lines + once-landmarks, 1 = left side, 2 = right side
+    }
+
+    private readonly Queue<SegmentJob> pending = new Queue<SegmentJob>();
+    private SegmentJob job;
+
     private readonly List<GroundMeshPart> groundParts = new List<GroundMeshPart>();
     private readonly List<GameObject> registeredGrounds = new List<GameObject>();
     private readonly Dictionary<Mesh, GroundMeshData> meshCache = new Dictionary<Mesh, GroundMeshData>();
@@ -243,15 +259,40 @@ public class RoadsideSceneSpawner : MonoBehaviour
     {
         if (!EnsureInit()) return;
 
-        currentSegment = SegmentKey(startZ);
+        pending.Enqueue(new SegmentJob
+        {
+            startZ = startZ,
+            endZ = endZ,
+            key = SegmentKey(startZ),
+            stage = 0
+        });
+    }
 
-        for (int s = 0; s < 2; s++)
-            cursor[s] = Mathf.Max(cursor[s], startZ);
+    private void Update()
+    {
+        if (job == null && pending.Count > 0) job = pending.Dequeue();
+        if (job == null) return;
 
-        FillLines(startZ, endZ);          // first, so fillers can avoid the poles
-        PlaceOnceLandmarks(startZ, endZ); // reserve the middle before the regular layout
-        FillSide(0, endZ);
-        FillSide(1, endZ);
+        float deadline = Time.realtimeSinceStartup + populateBudgetMs * 0.001f;
+
+        // Safety: if the car is about to reach this segment, don't spread the work out.
+        if (target != null && job.startZ - target.position.z < panicDistance)
+            deadline = float.MaxValue;
+
+        currentSegment = job.key; // Place() and Register() tag objects with this
+
+        if (job.stage == 0)
+        {
+            for (int s = 0; s < 2; s++)
+                cursor[s] = Mathf.Max(cursor[s], job.startZ);
+
+            FillLines(job.startZ, job.endZ);          // first, so fillers can avoid the poles
+            PlaceOnceLandmarks(job.startZ, job.endZ); // reserve the middle before the regular layout
+            job.stage = 1;
+        }
+
+        if (job.stage == 1 && FillSide(0, job.endZ, deadline)) job.stage = 2;
+        if (job.stage == 2 && FillSide(1, job.endZ, deadline)) job = null;
     }
 
     public void ClearSegment(float startZ)
@@ -392,11 +433,13 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
     // ---------------------------------------------------------------- layout
 
-    private void FillSide(int side, float endZ)
+    private bool FillSide(int side, float endZ, float deadline)
     {
         int guard = 0;
         while (cursor[side] < endZ && guard++ < 4000)
         {
+            if (Time.realtimeSinceStartup > deadline) return false; // out of time, resume next frame
+
             if (cursor[side] < gapEnd[side])
             {
                 float remaining = gapEnd[side] - cursor[side];
@@ -490,6 +533,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
                 gapEnd[side] = cursor[side] + Random.Range(s.gapAfter.x, s.gapAfter.y);
             }
         }
+        return true;
     }
 
     // ---------------------------------------------------------------- lines
