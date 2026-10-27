@@ -56,6 +56,13 @@ public class RoadSpawner : MonoBehaviour
     [MinValue(0)]
     [SerializeField] private float obstacleMinHeight = 0.3f;
 
+    [TitleGroup("Tunnel")]
+    [Tooltip("The tunnel child is found by this name (case-insensitive, contains). Its BoxCollider(s) define the zone.")]
+    [SerializeField] private string tunnelName = "RoadAndTunnel";
+
+    private readonly List<Vector2> tunnelZones = new List<Vector2>(); // x = rel min Z, y = rel max Z
+    private float tunnelRelMin, tunnelRelMax;
+
     public float RoadCenterX => roadCenterX;
     public float DrivableRoadWidth => drivableRoadWidth;
 
@@ -164,6 +171,7 @@ public class RoadSpawner : MonoBehaviour
 
         BuildSurfaceTable(probe, bounds);
         BuildBridgeZones(bridges, pivotZ);
+        BuildTunnelZones(probe, pivotZ);
         BuildObstacles(probe, bridges, pivotZ);
 
         Destroy(probe);
@@ -445,5 +453,79 @@ public class RoadSpawner : MonoBehaviour
             values.Sort();
             surfaceY[i] = values[values.Count / 2];
         }
+    }
+
+    // ---------------------------------------------------------------- tunnel
+
+    private void BuildTunnelZones(GameObject probe, float pivotZ)
+    {
+        tunnelZones.Clear();
+
+        List<Transform> tunnels = new List<Transform>();
+        CollectNamed(probe.transform, tunnelName, tunnels);
+
+        foreach (Transform t in tunnels)
+        {
+            foreach (BoxCollider box in t.GetComponentsInChildren<BoxCollider>(true))
+            {
+                // Z extent from the 8 box corners (works with rotation/scale, and needs no physics update).
+                float zMin = float.PositiveInfinity, zMax = float.NegativeInfinity;
+                Vector3 h = box.size * 0.5f;
+
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sy = -1; sy <= 1; sy += 2)
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 w = box.transform.TransformPoint(box.center + new Vector3(h.x * sx, h.y * sy, h.z * sz));
+                            zMin = Mathf.Min(zMin, w.z);
+                            zMax = Mathf.Max(zMax, w.z);
+                        }
+
+                tunnelZones.Add(new Vector2(zMin - pivotZ, zMax - pivotZ));
+            }
+        }
+
+        if (tunnelZones.Count == 0)
+        {
+            Debug.LogWarning($"RoadSpawner: no BoxCollider found under a child named '{tunnelName}'. " +
+                            "Landmarks will not avoid the tunnel.", this);
+            return;
+        }
+
+        tunnelRelMin = float.PositiveInfinity;
+        tunnelRelMax = float.NegativeInfinity;
+        foreach (Vector2 z in tunnelZones)
+        {
+            tunnelRelMin = Mathf.Min(tunnelRelMin, z.x);
+            tunnelRelMax = Mathf.Max(tunnelRelMax, z.y);
+        }
+    }
+
+/// <summary>True if [zMin, zMax] touches a tunnel on any road tile. zoneEndZ = end of the touched tunnel.</summary>
+    public bool OverlapsTunnel(float zMin, float zMax, out float zoneEndZ)
+    {
+        zoneEndZ = 0f;
+        if (roadPrefab == null) return false;
+
+        EnsureMeasured();
+        if (tunnelZones.Count == 0) return false;
+
+        GetTileRange(zMin, zMax, tunnelRelMin, tunnelRelMax, out int k0, out int k1);
+
+        bool hit = false;
+        for (int k = k0; k <= k1; k++)
+        {
+            float pz = firstRoadZ + k * roadLength;
+            foreach (Vector2 z in tunnelZones)
+            {
+                float s = pz + z.x, e = pz + z.y;
+                if (zMin < e && zMax > s)
+                {
+                    zoneEndZ = hit ? Mathf.Max(zoneEndZ, e) : e;
+                    hit = true;
+                }
+            }
+        }
+        return hit;
     }
 }

@@ -181,12 +181,17 @@ public class RoadsideSceneSpawner : MonoBehaviour
     [Min(1)]
     [SerializeField] private int onceAttempts = 8;
 
+    [SerializeField] private RoadSpawner roadSpawner;
+
+    [Header("Tunnel Exclusion (landmarks only)")]
+    [Tooltip("Extra empty distance before and after the tunnel where landmarks are not placed.")]
+    [Min(0f)]
+    [SerializeField] private float tunnelMargin = 0f;
+
     [Header("Content")]
     [SerializeField] private List<SceneSet> landmarks = new List<SceneSet>();
     [SerializeField] private List<SceneSet> fillers = new List<SceneSet>();
     [SerializeField] private List<RoadsideLine> lines = new List<RoadsideLine>();
-
-    [SerializeField] private RoadSpawner roadSpawner;
 
     private struct Spawned
     {
@@ -320,6 +325,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
         int b0 = Mathf.FloorToInt(o.zMin / BucketSize);
         int b1 = Mathf.FloorToInt(o.zMax / BucketSize);
+
         for (int b = b0; b <= b1; b++)
         {
             if (!buckets.TryGetValue(b, out List<Occupied> list))
@@ -928,6 +934,10 @@ public class RoadsideSceneSpawner : MonoBehaviour
                 float cx = roadCenterX + dir * Random.Range(s.xDistance.x, s.xDistance.y);
                 float cz = startZ + halfL + off;
 
+                if (roadSpawner != null &&
+                    roadSpawner.OverlapsTunnel(cz - halfL - tunnelMargin, cz + halfL + tunnelMargin, out _))
+                    continue;
+                    
                 bool ok;
                 bool missing = false;
 
@@ -969,6 +979,9 @@ public class RoadsideSceneSpawner : MonoBehaviour
             return true;
 
         if (roadSpawner == null) return false;
+
+        if (roadSpawner.OverlapsTunnel(cz - halfL - tunnelMargin, cz + halfL + tunnelMargin, out _))
+            return true;
 
         if (roadSpawner.OverlapsBridge(cz - halfL - bridgeMargin, cz + halfL + bridgeMargin, out _))
             return true;

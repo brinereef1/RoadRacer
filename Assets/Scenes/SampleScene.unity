@@ -702,6 +702,8 @@ MonoBehaviour:
   treeRoadClearance: 12
   onceMiddleRange: {x: 0.35, y: 0.65}
   onceAttempts: 8
+  roadSpawner: {fileID: 1273846589}
+  tunnelMargin: 0
   landmarks:
   - name: Factory
     prefab: {fileID: 6511447867971635702, guid: 2eda1b66875fa4f4b830f0756ea271fa, type: 3}
@@ -715,11 +717,11 @@ MonoBehaviour:
     yawOffset: 0
     snapChildren: 1
     alignToSlope: 0
-    surfaceOffset: -1
+    surfaceOffset: -1.1
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 1.5
+    radius: 10
     placeOnce: 1
   - name: CornHouse
     prefab: {fileID: 8350741803381528050, guid: 5ce009fcfdec9914bbe004cc90d757e3, type: 3}
@@ -737,7 +739,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 1.5
+    radius: 8
     placeOnce: 0
   - name: FarmerVan
     prefab: {fileID: 1749052853567008655, guid: a72aae7c92c617449b2b6c2a1332c1cf, type: 3}
@@ -755,7 +757,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 1.5
+    radius: 10
     placeOnce: 0
   - name: House1
     prefab: {fileID: 6261787030797000625, guid: 83b73ca291da1314db0a9d1557d59dce, type: 3}
@@ -773,7 +775,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 1.5
+    radius: 10
     placeOnce: 0
   - name: House3
     prefab: {fileID: 7339601568197282645, guid: f0d0297ca5ba4ea40a199fef9e91f877, type: 3}
@@ -791,7 +793,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 1.5
+    radius: 10
     placeOnce: 0
   - name: PetrolPump
     prefab: {fileID: 5082423161663290155, guid: efed6ee2b72090e49aa8c57464d9c9e0, type: 3}
@@ -809,7 +811,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 1.5
+    radius: 10
     placeOnce: 1
   fillers:
   - name: rock1
@@ -828,7 +830,7 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 5
+    radius: 8
     placeOnce: 0
   - name: rock2
     prefab: {fileID: 5517621278344452574, guid: 2790de399d4e4d2479038f31428be322, type: 3}
@@ -846,13 +848,13 @@ MonoBehaviour:
     isTree: 0
     requireFlat: 1
     footprintWidth: 20
-    radius: 5
+    radius: 8
     placeOnce: 0
   - name: Cactus
     prefab: {fileID: 7464472331583251694, guid: f3a6c62f4d01da7419ebf5f240d73b86, type: 3}
     weight: 1
     side: 2
-    xDistance: {x: 20, y: 24}
+    xDistance: {x: 24, y: 30}
     footprintZ: 10
     gapAfter: {x: 10, y: 20}
     cooldown: 2
@@ -865,6 +867,42 @@ MonoBehaviour:
     requireFlat: 1
     footprintWidth: 10
     radius: 5
+    placeOnce: 0
+  - name: New Set
+    prefab: {fileID: 7464472331583251694, guid: 603ece1331fa96548bd6f2f80d5b7602, type: 3}
+    weight: 1
+    side: 2
+    xDistance: {x: 24, y: 30}
+    footprintZ: 30
+    gapAfter: {x: 25, y: 60}
+    cooldown: 2
+    faceRoad: 0
+    yawOffset: 0
+    snapChildren: 1
+    alignToSlope: 0
+    surfaceOffset: 0.5
+    isTree: 1
+    requireFlat: 1
+    footprintWidth: 20
+    radius: 4
+    placeOnce: 0
+  - name: New Set
+    prefab: {fileID: 7464472331583251694, guid: 53f53876f534bfc429d05e1a5fee5b6c, type: 3}
+    weight: 1
+    side: 2
+    xDistance: {x: 24, y: 30}
+    footprintZ: 30
+    gapAfter: {x: 25, y: 60}
+    cooldown: 2
+    faceRoad: 0
+    yawOffset: 0
+    snapChildren: 1
+    alignToSlope: 0
+    surfaceOffset: 0.5
+    isTree: 1
+    requireFlat: 1
+    footprintWidth: 20
+    radius: 3
     placeOnce: 0
   lines:
   - name: Power Poles
@@ -895,7 +933,6 @@ MonoBehaviour:
     surfaceOffset: 0
     radius: 0.75
     avoidObstacles: 0
-  roadSpawner: {fileID: 1273846589}
 --- !u!4 &1027699404 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8520747390000877284, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
@@ -1037,6 +1074,7 @@ MonoBehaviour:
   manualBridgeEndZ: 915
   obstacleMaxSize: 40
   obstacleMinHeight: 0.3
+  tunnelName: RoadAndTunnel
 --- !u!4 &1273846590
 Transform:
   m_ObjectHideFlags: 0
