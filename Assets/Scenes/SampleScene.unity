@@ -481,11 +481,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c1887c91b72fb2d40a0c1acb2c92aabd, type: 3}
---- !u!1 &823023738 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 6896018160630857997, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
-  m_PrefabInstance: {fileID: 1884289777}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0
@@ -1034,18 +1029,40 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 5006887486991631862, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
   m_PrefabInstance: {fileID: 1884289777}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &1176861043 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 6122717731796802487, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
-  m_PrefabInstance: {fileID: 1884289777}
+--- !u!54 &1146828690
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
---- !u!65 &1176861046
+  m_GameObject: {fileID: 1146828687}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
+--- !u!65 &1146828691
 BoxCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 823023738}
+  m_GameObject: {fileID: 1146828687}
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -1060,6 +1077,45 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.9632888, y: 0.9119389, z: 3.8415346}
   m_Center: {x: -0.0062179565, y: 0.6082542, z: -0.0040965676}
+--- !u!114 &1146828692
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1146828687}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6434cee03c2a04841810414039a80613, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CollisionHandler
+  car: {fileID: 1146828688}
+  traffic: {fileID: 1300435154}
+  cameraFollow: {fileID: 330585548}
+  playerBox: {fileID: 1146828691}
+  skin: 0.02
+  rearBias: 1
+  sideSlowKmphPerSecond: 60
+  sideMinSpeedKmph: 20
+  playerStopDecelKmph: 60
+  trafficStopDecel: 15
+  cameraHoldTime: 0.2
+  cameraStopTime: 3
+  maxShakeAngle: 3
+  maxShakeOffset: 0.5
+  shakeFrequency: 10
+  traumaDecay: 0.45
+  slideRumble: 0.6
+  fadeStartSpeedFraction: 0.2
+  maxCinematicTime: 3
+  fadeOutTime: 0.7
+  blackHoldTime: 0.2
+  fadeInTime: 0.7
+--- !u!4 &1176861043 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6122717731796802487, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
+  m_PrefabInstance: {fileID: 1884289777}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1273846588
 GameObject:
   m_ObjectHideFlags: 0
@@ -1225,72 +1281,85 @@ MonoBehaviour:
   - {fileID: 8041845472225106855, guid: 2769a4e85e7f8cb4c8e5abbb8d384a72, type: 3}
   - {fileID: 4671860573713437897, guid: 9067a8c8f1c4214409eedda46206e870, type: 3}
   target: {fileID: 1146828689}
-  spawnAheadDistance: 70
-  despawnBehindDistance: 20
-  spawnGapZ: {x: 15, y: 40}
-  minLaneGapZ: 20
-  trafficSpeedKmph: {x: 20, y: 55}
   spawnY: 0
   facingYaw: 0
-  enableLaneChanges: 1
-  laneChangeInterval: {x: 2, y: 4}
-  laneChangesPerCar: {x: 1, y: 4}
-  laneChangeDuration: 1.2
-  maxLaneChangeYaw: 10
-  clearAhead: 14
-  clearBehind: 10
-  closingTime: 2
-  playerClearance: 20
-  overtakeWhenBlocked: 1
-  changeWhenPlayerBehind: 1
-  triggerTime: {x: 1.6, y: 3}
-  baseTriggerDistance: 25
-  maxTriggerDistance: 70
-  minTriggerDistance: 8
-  enableCutIn: 1
-  aggressiveChance: 1
-  cutInNearestCount: 2
-  cutInLaneRange: 1
-  minCutInDistance: 10
-  cutInMaxDistance: 60
-  playerReactionTime: 0.5
-  cutInCooldown: {x: 1, y: 3.5}
-  maxSimultaneousCutIns: 2
+  levels:
+  - label: Level 1
+    startDistance: 0
+    spawnDensity: 0.2
+    laneChangeChance: 0
+    laneChangesPerCar: {x: 0, y: 0}
+    cutInChance: 0
+  - label: Level 2
+    startDistance: 600
+    spawnDensity: 0.3
+    laneChangeChance: 0
+    laneChangesPerCar: {x: 0, y: 0}
+    cutInChance: 0
+  - label: Level 3
+    startDistance: 1400
+    spawnDensity: 0.5
+    laneChangeChance: 0.5
+    laneChangesPerCar: {x: 1, y: 1}
+    cutInChance: 0
+  - label: Level 4
+    startDistance: 2400
+    spawnDensity: 0.7
+    laneChangeChance: 0.8
+    laneChangesPerCar: {x: 1, y: 3}
+    cutInChance: 0.8
+  - label: Level 5
+    startDistance: 3600
+    spawnDensity: 1
+    laneChangeChance: 1
+    laneChangesPerCar: {x: 2, y: 4}
+    cutInChance: 0.5
+  spawnAheadDistance: 80
+  spawnAheadSeconds: 4
+  despawnBehindDistance: 20
+  spawnGapZ: {x: 30, y: 40}
+  minLaneGapZ: 20
+  trafficSpeedKmph: {x: 20, y: 55}
+  slowChance: 0.15
+  slowSpeedKmph: {x: 20, y: 35}
+  fastChance: 0.25
+  fastSpeedKmph: {x: 70, y: 110}
+  fastPlayerRatio: 0.85
   carLength: 5
   minFollowGap: 3
   headwayTime: 1
   brakeDecel: 8
   accel: 5
   lateralOverlapFactor: 0.85
-  difficultyRamp: 1
-  rampDistance: 3000
-  maxDensityMultiplier: 2
-  spawnAheadSeconds: 4
-  slowChance: 0.15
-  slowSpeedKmph: {x: 20, y: 35}
-  fastChance: 0.25
-  fastSpeedKmph: {x: 70, y: 110}
-  fastPlayerRatio: 0.85
-  speedDrift: 0.3
-  enableHardBraking: 1
-  hardBrakerShare: 0.25
-  hardBrakeChance: 0.35
-  hardBrakeCheckInterval: {x: 2, y: 5}
-  hardBrakeDuration: {x: 0.8, y: 1.8}
-  hardBrakeSpeedFactor: 0.2
-  hardBrakeMinDistance: 25
-  hardBrakeMaxDistance: 90
-  erraticChance: 0.5
-  erraticChanges: {x: 3, y: 7}
-  erraticInterval: {x: 0.8, y: 2.5}
+  laneChangeDuration: 1.2
+  maxLaneChangeYaw: 10
+  laneChangeCooldown: {x: 2, y: 6}
   signalTime: {x: 0.4, y: 0.8}
-  cutInSignalTime: {x: 0.25, y: 0.45}
   signalYaw: 3
+  clearAhead: 14
+  clearBehind: 10
+  closingTime: 2
+  playerClearance: 20
+  triggerTime: {x: 1.6, y: 3}
+  baseTriggerDistance: 25
+  maxTriggerDistance: 70
+  minTriggerDistance: 8
+  minCutInDistance: 10
+  cutInMaxDistance: 60
+  playerReactionTime: 0.5
+  cutInCooldown: {x: 1, y: 3.5}
+  maxSimultaneousCutIns: 2
   formationChance: 0.2
   formationOpenLanes: {x: 1, y: 2}
   formationStagger: 6
   formationRecovery: {x: 25, y: 45}
   gapCloserChance: 0.35
+  enableWallAvoidance: 1
+  playerSteerSpeed: 8
+  preferSpeedUp: 1
+  yieldAccel: 6
+  yieldBrake: 9
+  yieldMaxDuration: 5
 --- !u!4 &1300435155
 Transform:
   m_ObjectHideFlags: 0
@@ -1538,9 +1607,15 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8678780734496666100, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1146828688}
-    - targetCorrespondingSourceObject: {fileID: 6896018160630857997, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
+    - targetCorrespondingSourceObject: {fileID: 8678780734496666100, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1176861046}
+      addedObject: {fileID: 1146828691}
+    - targetCorrespondingSourceObject: {fileID: 8678780734496666100, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1146828690}
+    - targetCorrespondingSourceObject: {fileID: 8678780734496666100, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1146828692}
   m_SourcePrefab: {fileID: 100100000, guid: c3ecd47dbbfa12d4e95d746df7b01ec2, type: 3}
 --- !u!1 &102997792289177240
 GameObject:

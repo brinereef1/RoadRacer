@@ -5,9 +5,9 @@ public class CarController : MonoBehaviour
 {
     public enum SnapAnchor
     {
-        World,      // grid anchored to world x = 0
-        LaneCenter, // grid anchored so lane centers are valid snap points
-        RoadEdge    // grid anchored to the left edge of the road
+        World,
+        LaneCenter,
+        RoadEdge
     }
 
     [TabGroup("Car", "Road")]
@@ -168,20 +168,19 @@ public class CarController : MonoBehaviour
     [SerializeField] private RoadSpawner roadSpawner;
 
     private float roadCenterX;
-    private const float KmphToUnits = 1000f / 3600f; // km/h -> m/s (1 unit = 1 m)
+    private const float KmphToUnits = 1000f / 3600f;
     private float[] gearRatios;
     private float[] gearPull;
     private float rpmPerUnitSpeed;
     private float currentSpeedKmph;
     private int currentGear = 1;
     private float shiftTimer;
-    private float currentPitch; // transient X tilt from gear shifts
-    private float currentAccelPitch; // sustained X tilt while accelerating
+    private float currentPitch;
+    private float currentAccelPitch;
     private bool isAccelerating;
     private float nitrousRemaining;
     private bool isBoosting;
 
-    // Exposed for UI / debugging.
     [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
@@ -227,12 +226,10 @@ public class CarController : MonoBehaviour
     [ProgressBar(0, 1)]
     public float NitrousNormalized => nitrousCapacitySeconds > 0f ? nitrousRemaining / nitrousCapacitySeconds : 0f;
 
-    // Reference speeds (km/h) for systems like a speed-reactive camera.
     public float BaseSpeedKmph => baseSpeedKmph;
     public float TopSpeedKmph => topSpeedKmph;
     public float NitrousTopSpeedKmph => nitrousTopSpeedKmph;
 
-    // Lane geometry for traffic / other systems (computed from serialized fields).
     public int LaneCount => laneCount;
     public float LaneWidth => laneWidth;
 
@@ -344,11 +341,11 @@ public class CarController : MonoBehaviour
     private float minX;
     private float maxX;
     private float subdivisionStep;
-    private float anchorX;         // origin point of the subdivision grid
-    private float steerTarget;     // free analog target the car eases toward
-    private float currentVelocity; // for SmoothDamp
-    private bool wasSteering;      // input state last frame
-    private float pressDuration;   // how long the current steer has been held
+    private float anchorX;
+    private float steerTarget;
+    private float currentVelocity;
+    private bool wasSteering;
+    private float pressDuration;
 
     private Quaternion bodyBaseRotation;
     private Quaternion carBaseRotation;
@@ -357,17 +354,18 @@ public class CarController : MonoBehaviour
     private float currentTilt;
     private float currentYaw;
     private float currentWheelSteer;
+    private bool crashed;
+    private float crashDecelKmph;
+    private int blockDir;
+    private float blockTimer;
 
-    // Current body lean as a -1..1 factor (independent of maxTiltAngle). Used by the camera.
     public float LeanFactor => Mathf.Approximately(maxTiltAngle, 0f) ? 0f : currentTilt / maxTiltAngle;
 
     void Start()
     {
-        // Stabilize frame pacing so smooth motion doesn't stutter in the editor.
         QualitySettings.vSyncCount = 1;
         Application.targetFrameRate = 60;
 
-        // Get the road configuration.
         if (roadSpawner == null)
             roadSpawner = FindAnyObjectByType<RoadSpawner>();
 
@@ -375,15 +373,12 @@ public class CarController : MonoBehaviour
             ? roadSpawner.RoadCenterX
             : 0f;
 
-        // If a RoadSpawner exists, derive lane width from the
-        // configured road width and number of lanes.
         if (roadSpawner != null)
         {
             laneWidth = roadSpawner.DrivableRoadWidth
                         / Mathf.Max(1, laneCount);
         }
 
-        // Calculate the usable horizontal lane-center boundaries.
         float halfRoad = laneCount * laneWidth * 0.5f;
 
         minX = roadCenterX - halfRoad + laneWidth * 0.5f;
@@ -394,7 +389,7 @@ public class CarController : MonoBehaviour
         switch (snapAnchor)
         {
             case SnapAnchor.World:      anchorX = 0f; break;
-            case SnapAnchor.LaneCenter: anchorX = minX; break; // leftmost lane center
+            case SnapAnchor.LaneCenter: anchorX = minX; break;
             case SnapAnchor.RoadEdge: anchorX = roadCenterX - halfRoad; break;
         }
 
@@ -415,22 +410,29 @@ public class CarController : MonoBehaviour
 
     void Update()
     {
+        if (crashed)
+        {
+            UpdateCrashStop();
+            return;
+        }
+
+        if (blockTimer > 0f) blockTimer -= Time.deltaTime;
+
         float input = GetSteerInput();
 
         if (input != 0f)
         {
-            // Hold to steer: smooth analog movement, clamped to the road edges.
             steerTarget += input * steerSpeed * Time.deltaTime;
             steerTarget = Mathf.Clamp(steerTarget, minX, maxX);
             pressDuration += Time.deltaTime;
         }
         else if (wasSteering)
         {
-            // On release: a long press settles on the lane center, a quick tap on
-            // the nearest subdivision. Locked once so it can't flip mid-glide.
-            steerTarget = (pressDuration >= longPressThreshold)
-                ? SnapToLaneCenter(steerTarget)
-                : SnapToSubdivision(steerTarget);
+            steerTarget = blockTimer > 0f
+                ? FreeLaneCenter(steerTarget)
+                : (pressDuration >= longPressThreshold)
+                    ? SnapToLaneCenter(steerTarget)
+                    : SnapToSubdivision(steerTarget);
             pressDuration = 0f;
         }
 
@@ -441,7 +443,6 @@ public class CarController : MonoBehaviour
         pos.z += forwardSpeed * Time.deltaTime;
         transform.position = pos;
 
-        // Don't rotate when pinned against a road edge and still pushing into it (no real turn).
         float steerInput = input;
         if ((input < 0f && steerTarget <= minX) || (input > 0f && steerTarget >= maxX))
         {
@@ -453,7 +454,63 @@ public class CarController : MonoBehaviour
         wasSteering = input != 0f;
     }
 
-    // Turns the front wheels on their Y axis toward the steered angle.
+    public bool IsCrashed => crashed;
+
+    public void SlowDown(float kmph, float minKmph)
+    {
+        if (crashed) return;
+        currentSpeedKmph = Mathf.Max(Mathf.Min(currentSpeedKmph, minKmph), currentSpeedKmph - kmph);
+        shiftTimer = 0f;
+        TryDownshift();
+    }
+
+    public void BlockSide(float x, int awayDir)
+    {
+        x = Mathf.Clamp(x, minX, maxX);
+        Vector3 p = transform.position;
+        p.x = x;
+        transform.position = p;
+
+        currentVelocity = 0f;
+        blockDir = awayDir;
+        blockTimer = 0.25f;
+        steerTarget = awayDir > 0 ? Mathf.Max(steerTarget, x) : Mathf.Min(steerTarget, x);
+    }
+
+    public void LimitSpeed(float kmph)
+    {
+        currentSpeedKmph = Mathf.Min(currentSpeedKmph, kmph);
+    }
+
+    private float FreeLaneCenter(float x)
+    {
+        float lanePos = (x - minX) / laneWidth;
+        int lane = blockDir > 0 ? Mathf.CeilToInt(lanePos) : Mathf.FloorToInt(lanePos);
+        return Mathf.Clamp(minX + lane * laneWidth, minX, maxX);
+    }
+
+    public void BeginCrashStop(float decelKmph)
+    {
+        crashed = true;
+        crashDecelKmph = decelKmph;
+        isBoosting = false;
+        isAccelerating = false;
+    }
+
+    private void UpdateCrashStop()
+    {
+        currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, 0f, crashDecelKmph * Time.deltaTime);
+
+        Vector3 pos = transform.position;
+        pos.x = Mathf.SmoothDamp(pos.x, steerTarget, ref currentVelocity, smoothing);
+        pos.z += currentSpeedKmph * KmphToUnits * Time.deltaTime;
+        transform.position = pos;
+
+        ApplyCarOrientation(0f);
+        ApplyWheelSteer(0f);
+        TryDownshift();
+    }
+
     private void ApplyWheelSteer(float input)
     {
         currentWheelSteer = Mathf.MoveTowards(currentWheelSteer, input * maxWheelSteerAngle, wheelSteerSpeed * Time.deltaTime);
@@ -464,8 +521,6 @@ public class CarController : MonoBehaviour
             frontRightWheel.localRotation = frontRightBaseRotation * Quaternion.Euler(0f, currentWheelSteer, 0f);
     }
 
-    // Leans the body on Z and yaws the whole car on Y toward the steer direction.
-    // Both ramp up gradually while holding and ease back to neutral on release.
     private void ApplyCarOrientation(float input)
     {
         float tiltSpeed = (input != 0f) ? tiltInSpeed : tiltOutSpeed;
@@ -474,10 +529,8 @@ public class CarController : MonoBehaviour
         float yawSpeed = (input != 0f) ? yawInSpeed : yawOutSpeed;
         currentYaw = Mathf.MoveTowards(currentYaw, input * maxYawAngle, yawSpeed * Time.deltaTime);
 
-        // Decay the gear-shift pitch jolt back to level.
         currentPitch = Mathf.MoveTowards(currentPitch, 0f, shiftTiltRecoverSpeed * Time.deltaTime);
 
-        // Lerp a minor sustained pitch while accelerating, easing back when off throttle.
         float targetAccelPitch = isAccelerating ? accelTiltAngle : 0f;
         currentAccelPitch = Mathf.MoveTowards(currentAccelPitch, targetAccelPitch, accelTiltSpeed * Time.deltaTime);
 
@@ -485,7 +538,6 @@ public class CarController : MonoBehaviour
 
         if (carBody == transform)
         {
-            // No separate body assigned: combine pitch, yaw and lean on the root.
             transform.localRotation = carBaseRotation * Quaternion.Euler(pitch, currentYaw, currentTilt);
         }
         else
@@ -503,7 +555,6 @@ public class CarController : MonoBehaviour
         return input;
     }
 
-    // Handles throttle, nitrous, RPM-based torque, gear shifts; returns forward speed in world units/sec.
     private float UpdateSpeed()
     {
         bool throttle = Input.GetKey(throttleKey);
@@ -517,7 +568,6 @@ public class CarController : MonoBehaviour
 
         if (isBoosting)
         {
-            // Nitrous overrides normal limits: strong push toward the boosted top speed.
             float accelKmph = maxAccelerationKmph * gearPull[currentGear - 1] + nitrousAccelerationKmph;
             currentSpeedKmph += accelKmph * Time.deltaTime;
             currentSpeedKmph = Mathf.Min(currentSpeedKmph, nitrousTopSpeedKmph);
@@ -541,7 +591,6 @@ public class CarController : MonoBehaviour
 
             if (currentSpeedKmph > topSpeedKmph)
             {
-                // Bleeding off a nitrous burst: ease back down to the normal top speed.
                 currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, topSpeedKmph, decelerationKmph * Time.deltaTime);
             }
             else if (shiftTimer <= 0f)
@@ -568,7 +617,6 @@ public class CarController : MonoBehaviour
         return currentSpeedKmph * KmphToUnits;
     }
 
-    // Drains nitrous while the boost key is held (and charge remains), refills otherwise.
     private void UpdateNitrousCharge()
     {
         if (Input.GetKey(nitrousKey) && nitrousRemaining > 0f)
@@ -611,7 +659,6 @@ public class CarController : MonoBehaviour
         rpmPerUnitSpeed = redlineRpm / Mathf.Max(topSpeedKmph, 1f);
     }
 
-    // Picks the tallest gear whose RPM at the given speed sits in a sensible range (for cruise start).
     private void SetGearForSpeed(float speedKmph)
     {
         int bestGear = 1;
@@ -656,23 +703,18 @@ public class CarController : MonoBehaviour
             currentGear--;
     }
 
-    // Finds the nearest subdivision point on the grid (anchored per snapAnchor), then clamps to bounds.
     private float SnapToSubdivision(float x)
     {
         float snapped = anchorX + Mathf.Round((x - anchorX) / subdivisionStep) * subdivisionStep;
         return Mathf.Clamp(snapped, minX, maxX);
     }
 
-    // Snaps to the next lane center only once the car has covered 'laneSnapSensitivity' of it
-    // (1/3 by default). If that threshold isn't reached the car stays put (no snap lerp).
-    // minX is the leftmost lane center; lanes are laneWidth apart.
     private float SnapToLaneCenter(float x)
     {
         float lanePos = (x - minX) / laneWidth;
         int baseLane = Mathf.FloorToInt(lanePos);
         float fractionIntoNext = lanePos - baseLane;
 
-        // Less than 1/3 into the next lane: don't snap, hold the current position.
         if (fractionIntoNext < laneSnapSensitivity)
             return Mathf.Clamp(x, minX, maxX);
 

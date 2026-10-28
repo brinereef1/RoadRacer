@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8401558884828050956}
+  - component: {fileID: -8531609136203323824}
   m_Layer: 0
   m_Name: Car_14
   m_TagString: Untagged
@@ -50,6 +51,27 @@ Transform:
   - {fileID: 5766578620037066393}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &-8531609136203323824
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8041845472225106855}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 2.1049452, y: 0.7408066, z: 4.266472}
+  m_Center: {x: -0.010784149, y: 0.77045846, z: -0.23147154}
 --- !u!1001 &306637048207980969
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1103,37 +1125,8 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 6216804744769177498, guid: 0d2abae7f39e1794e8c018971c02158a, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 3259719267529097233}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 0d2abae7f39e1794e8c018971c02158a, type: 3}
---- !u!1 &3544220241063362646 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 6216804744769177498, guid: 0d2abae7f39e1794e8c018971c02158a, type: 3}
-  m_PrefabInstance: {fileID: 7451521683610585036}
-  m_PrefabAsset: {fileID: 0}
---- !u!65 &3259719267529097233
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3544220241063362646}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 1
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 2.1049452, y: 0.7408066, z: 4.266472}
-  m_Center: {x: -0.010784149, y: 0.77045846, z: -0.23147154}
 --- !u!4 &4207568402528901868 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6705110350466800928, guid: 0d2abae7f39e1794e8c018971c02158a, type: 3}
