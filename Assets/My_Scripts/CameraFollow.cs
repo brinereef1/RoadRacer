@@ -5,10 +5,10 @@ public class CameraFollow : MonoBehaviour
 {
     public enum CamView
     {
-        Follow,       // chase cam with the authored offset
-        StaticCenter, // fixed at the center of the road
-        Hood,         // mounted on the hood, looking forward
-        Inside        // cockpit / driver view
+        Follow,
+        StaticCenter,
+        Hood,
+        Inside
     }
 
     [TabGroup("Camera", "General")]
@@ -103,14 +103,14 @@ public class CameraFollow : MonoBehaviour
     [SuffixLabel("deg")]
     [SerializeField] private float maxCameraRoll = 4f;
 
-    private CarController car;         // source of the body lean
-    private Vector3 followOffset;     // authored chase offset
-    private Vector3 staticPosition;   // authored (road-center) position
+    private CarController car;
+    private Vector3 followOffset;
+    private Vector3 staticPosition;
     private Quaternion staticRotation;
-    private Vector3 positionVelocity; // for SmoothDamp
-    private float followDirZ;         // sign of the authored chase Z (behind = -1)
-    private float currentDistanceZ;   // smoothed chase distance
-    private float distanceVelocity;   // for distance SmoothDamp
+    private Vector3 positionVelocity;
+    private float followDirZ;
+    private float currentDistanceZ;
+    private float distanceVelocity;
 
     void Start()
     {
@@ -124,7 +124,6 @@ public class CameraFollow : MonoBehaviour
             car = target.GetComponent<CarController>();
         }
 
-        // Remember the camera's authored placement for the Follow and Static views.
         staticPosition = transform.position;
         staticRotation = transform.rotation;
         if (target != null) followOffset = transform.position - target.position;
@@ -158,7 +157,6 @@ public class CameraFollow : MonoBehaviour
         {
             Vector3 smoothed = Vector3.SmoothDamp(transform.position, desiredPos, ref positionVelocity, smoothing);
 
-            // Lock forward so constant forward speed doesn't leave the camera lagging behind.
             if (lockForwardZ && followZ) smoothed.z = desiredPos.z;
 
             transform.position = smoothed;
@@ -201,7 +199,6 @@ public class CameraFollow : MonoBehaviour
                 Vector3 offset = followOffset;
                 if (dynamicDistance && car != null)
                 {
-                    // Smoothly ease the chase distance toward a speed-based target.
                     float targetDist = SpeedToChaseDistance();
                     currentDistanceZ = Mathf.SmoothDamp(currentDistanceZ, targetDist, ref distanceVelocity, distanceSmoothing);
                     offset.z = followDirZ * currentDistanceZ;
@@ -216,7 +213,6 @@ public class CameraFollow : MonoBehaviour
                 break;
         }
 
-        // Roll the camera opposite to the body lean for extra visual variety.
         if (enableCameraRoll && car != null && maxCameraRoll != 0f)
         {
             float roll = -car.LeanFactor * maxCameraRoll;
@@ -224,7 +220,6 @@ public class CameraFollow : MonoBehaviour
         }
     }
 
-    // Maps the car's speed to a chase distance: near at base, mid near top, far at nitrous top.
     private float SpeedToChaseDistance()
     {
         float speed = car.CurrentSpeedKmph;

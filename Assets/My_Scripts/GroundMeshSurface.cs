@@ -119,7 +119,7 @@ public class GroundMeshPart
         point = default;
         normal = Vector3.up;
 
-        Bounds wb = renderer.bounds; // follows the transform when the segment is moved
+        Bounds wb = renderer.bounds;
         if (x < wb.min.x || x > wb.max.x || z < wb.min.z || z > wb.max.z) return false;
 
         Vector3 local = tf.InverseTransformPoint(new Vector3(x, tf.position.y, z));

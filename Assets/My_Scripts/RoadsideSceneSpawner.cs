@@ -253,8 +253,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         EnsureInit();
     }
 
-    // ---------------------------------------------------------------- public API
-
     public void PopulateSegment(float startZ, float endZ)
     {
         if (!EnsureInit()) return;
@@ -275,7 +273,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
         float deadline = Time.realtimeSinceStartup + populateBudgetMs * 0.001f;
 
-        // Safety: if the car is about to reach this segment, don't spread the work out.
         if (target != null && job.startZ - target.position.z < panicDistance)
             deadline = float.MaxValue;
 
@@ -351,8 +348,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         initialized = true;
         return true;
     }
-
-    // ---------------------------------------------------------------- occupancy registry
 
     private void Register(float cx, float cz, float halfW, float halfL, Kind kind)
     {
@@ -431,14 +426,12 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return d;
     }
 
-    // ---------------------------------------------------------------- layout
-
     private bool FillSide(int side, float endZ, float deadline)
     {
         int guard = 0;
         while (cursor[side] < endZ && guard++ < 4000)
         {
-            if (Time.realtimeSinceStartup > deadline) return false; // out of time, resume next frame
+            if (Time.realtimeSinceStartup > deadline) return false;
 
             if (cursor[side] < gapEnd[side])
             {
@@ -536,8 +529,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return true;
     }
 
-    // ---------------------------------------------------------------- lines
-
     private void FillLines(float startZ, float endZ)
     {
         for (int i = 0; i < lines.Count; i++)
@@ -583,7 +574,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
                         continue;
                     }
 
-                    // First element of a run uses the start prefab (if any).
                     GameObject prefab = (!lineRunOpen[i][side] && line.startPrefab != null)
                         ? line.startPrefab
                         : line.prefab;
@@ -621,8 +611,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
         return Spawn(prefab, x, z, yaw, surfaceOffset, true, false);
     }
-
-    // ---------------------------------------------------------------- fillers
 
     private bool TryPlaceFiller(SceneSet f, int side, float z, float endZ)
     {
@@ -705,8 +693,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return null;
     }
 
-    // ---------------------------------------------------------------- landmarks
-
     private float LandmarkYaw(SceneSet s, int side)
     {
         if (string.Equals(s.name?.Trim(), "Factory", System.StringComparison.OrdinalIgnoreCase))
@@ -749,13 +735,11 @@ public class RoadsideSceneSpawner : MonoBehaviour
             float tx, tz;
             if (Random.value < 0.5f)
             {
-                // Beside the landmark.
                 tx = x + sign * (halfW + r + gap);
                 tz = z + Random.Range(-halfL - ring, halfL + ring);
             }
             else
             {
-                // In front of / behind the landmark.
                 tz = z + sign * (halfL + r + gap);
                 tx = x + Random.Range(-halfW - ring, halfW + ring);
             }
@@ -801,8 +785,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         }
     }
 
-    // ---------------------------------------------------------------- picking
-
     private static float FaceRoadYaw(int side) => side == 0 ? 90f : -90f;
 
     private int PickIndex(List<SceneSet> list, int side)
@@ -835,7 +817,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
     private bool Eligible(SceneSet s, int side, int index)
     {
-        if (s.placeOnce) return false; // handled by PlaceOnceLandmarks
+        if (s.placeOnce) return false;
         if (!SideOk(s, side)) return false;
 
         List<int> r = recent[side];
@@ -876,8 +858,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
         return null;
     }
-
-    // ---------------------------------------------------------------- spawning
 
     // Align ON : snap to the ground mesh, tilt to the slope, offset added on top.
     // Align OFF: no snapping, offset is the world Y.
@@ -956,8 +936,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
             go.AddComponent<SceneSetInstance>();
         return go;
     }
-
-    // ---------------------------------------------------------------- landmark placement checks
 
     private enum FlatResult { Found, None, NotReady }
 
@@ -1063,8 +1041,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         }
         return true;
     }
-
-    // ---------------------------------------------------------------- ground mesh
 
     public void RegisterGround(GameObject ground)
     {

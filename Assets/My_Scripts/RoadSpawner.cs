@@ -187,8 +187,6 @@ public class RoadSpawner : MonoBehaviour
         return bounds;
     }
 
-    // ---------------------------------------------------------------- bridge
-
     private static void CollectNamed(Transform t, string namePart, List<Transform> result)
     {
         if (string.IsNullOrEmpty(namePart)) return;
@@ -196,7 +194,7 @@ public class RoadSpawner : MonoBehaviour
         foreach (Transform child in t)
         {
             if (child.name.IndexOf(namePart, System.StringComparison.OrdinalIgnoreCase) >= 0)
-                result.Add(child);              // don't descend into a match
+                result.Add(child);
             else
                 CollectNamed(child, namePart, result);
         }
@@ -219,7 +217,6 @@ public class RoadSpawner : MonoBehaviour
 
         if (bridgeZones.Count == 0)
         {
-            // Fallback: manual range, given in world Z of the first road.
             bridgeZones.Add(new Vector2(manualBridgeStartZ - firstRoadZ, manualBridgeEndZ - firstRoadZ));
             Debug.LogWarning($"RoadSpawner: no child named '{bridgeName}' found, using manual bridge range " +
                              $"{manualBridgeStartZ}-{manualBridgeEndZ}.", this);
@@ -261,8 +258,6 @@ public class RoadSpawner : MonoBehaviour
         }
         return hit;
     }
-
-    // ---------------------------------------------------------------- obstacles
 
     private void BuildObstacles(GameObject probe, List<Transform> bridges, float pivotZ)
     {
@@ -370,8 +365,6 @@ public class RoadSpawner : MonoBehaviour
         k1 = Mathf.FloorToInt((zMax - firstRoadZ - relMin) / roadLength);
     }
 
-    // ---------------------------------------------------------------- road surface
-
     /// <summary>Road surface height at world X. X beyond the road edge uses the nearest edge height.</summary>
     public bool TrySurfaceY(float worldX, out float y)
     {
@@ -454,8 +447,6 @@ public class RoadSpawner : MonoBehaviour
             surfaceY[i] = values[values.Count / 2];
         }
     }
-
-    // ---------------------------------------------------------------- tunnel
 
     private void BuildTunnelZones(GameObject probe, float pivotZ)
     {
