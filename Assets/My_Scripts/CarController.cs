@@ -50,18 +50,38 @@ public class CarController : MonoBehaviour
     [SerializeField] private float decelerationKmph = 35f;
 
     [TabGroup("Car", "Motion")]
-    [Tooltip("How fast the brake slows the car (km/h per second). Never goes below base speed.")]
+    [Tooltip("How fast the brake slows the car (km/h per second).")]
     [MinValue(0)]
     [SuffixLabel("km/h/s")]
     [SerializeField] private float brakeDecelerationKmph = 60f;
+
+    [TabGroup("Car", "Motion")]
+    [Tooltip("Lowest speed the brake can slow the car to (km/h).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h")]
+    [SerializeField] private float minBrakeSpeedKmph = 10f;
+
+    [TabGroup("Car", "Motion")]
+    [Tooltip("How fast speed climbs back up to cruising after braking or a hit (km/h per second).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h/s")]
+    [SerializeField] private float recoverAccelKmph = 25f;
 
     [TabGroup("Car", "Motion")]
     [Tooltip("Key that applies throttle.")]
     [SerializeField] private KeyCode throttleKey = KeyCode.UpArrow;
 
     [TabGroup("Car", "Motion")]
-    [Tooltip("Key that applies the brake (won't slow below base speed).")]
+    [Tooltip("Key that applies the brake.")]
     [SerializeField] private KeyCode brakeKey = KeyCode.DownArrow;
+
+    [TabGroup("Car", "Motion")]
+    [Tooltip("Second key that applies throttle.")]
+    [SerializeField] private KeyCode altThrottleKey = KeyCode.W;
+
+    [TabGroup("Car", "Motion")]
+    [Tooltip("Second key that applies the brake.")]
+    [SerializeField] private KeyCode altBrakeKey = KeyCode.S;
 
     [TabGroup("Car", "Engine")]
     [Tooltip("Engine RPM at idle.")]
@@ -358,6 +378,9 @@ public class CarController : MonoBehaviour
     private float crashDecelKmph;
     private int blockDir;
     private float blockTimer;
+    private float steerLockTimer;
+    private Vector3 impactAmp;
+    private float impactTime = 99f;
 
     public float LeanFactor => Mathf.Approximately(maxTiltAngle, 0f) ? 0f : currentTilt / maxTiltAngle;
 
@@ -417,8 +440,9 @@ public class CarController : MonoBehaviour
         }
 
         if (blockTimer > 0f) blockTimer -= Time.deltaTime;
+        if (steerLockTimer > 0f) steerLockTimer -= Time.deltaTime;
 
-        float input = GetSteerInput();
+        float input = steerLockTimer > 0f ? 0f : GetSteerInput();
 
         if (input != 0f)
         {
@@ -475,6 +499,43 @@ public class CarController : MonoBehaviour
         blockDir = awayDir;
         blockTimer = 0.25f;
         steerTarget = awayDir > 0 ? Mathf.Max(steerTarget, x) : Mathf.Min(steerTarget, x);
+    }
+
+    public void ScaleSpeed(float factor)
+    {
+        if (crashed) return;
+        currentSpeedKmph *= factor;
+        shiftTimer = 0f;
+        TryDownshift();
+    }
+
+    public void Impact(float pitch, float roll, float yaw)
+    {
+        impactAmp = new Vector3(pitch, roll, yaw);
+        impactTime = 0f;
+    }
+
+    public void SideImpact(int awayDir, float shoveSpeed, float lockTime, float roll, float yaw)
+    {
+        if (crashed) return;
+        blockDir = awayDir;
+        blockTimer = 0.25f + lockTime;
+        steerLockTimer = lockTime;
+        steerTarget = FreeLaneCenter(transform.position.x);
+        currentVelocity = awayDir * shoveSpeed;
+        Impact(0f, awayDir * roll, awayDir * yaw);
+    }
+
+    private Vector3 ImpactOffset()
+    {
+        impactTime += Time.deltaTime;
+        float env = Mathf.Exp(-5f * impactTime);
+        if (env < 0.005f) return Vector3.zero;
+
+        return new Vector3(
+            impactAmp.x * Mathf.Sin(impactTime * 22f),
+            impactAmp.y * Mathf.Sin(impactTime * 18f),
+            impactAmp.z * Mathf.Sin(impactTime * 14f)) * env;
     }
 
     public void LimitSpeed(float kmph)
@@ -534,16 +595,19 @@ public class CarController : MonoBehaviour
         float targetAccelPitch = isAccelerating ? accelTiltAngle : 0f;
         currentAccelPitch = Mathf.MoveTowards(currentAccelPitch, targetAccelPitch, accelTiltSpeed * Time.deltaTime);
 
-        float pitch = currentPitch + currentAccelPitch;
+        Vector3 impact = ImpactOffset();
+        float pitch = currentPitch + currentAccelPitch + impact.x;
+        float tilt = currentTilt + impact.y;
+        float yaw = currentYaw + impact.z;
 
         if (carBody == transform)
         {
-            transform.localRotation = carBaseRotation * Quaternion.Euler(pitch, currentYaw, currentTilt);
+            transform.localRotation = carBaseRotation * Quaternion.Euler(pitch, yaw, tilt);
         }
         else
         {
-            transform.localRotation = carBaseRotation * Quaternion.Euler(0f, currentYaw, 0f);
-            carBody.localRotation = bodyBaseRotation * Quaternion.Euler(pitch, 0f, currentTilt);
+            transform.localRotation = carBaseRotation * Quaternion.Euler(0f, yaw, 0f);
+            carBody.localRotation = bodyBaseRotation * Quaternion.Euler(pitch, 0f, tilt);
         }
     }
 
@@ -555,10 +619,15 @@ public class CarController : MonoBehaviour
         return input;
     }
 
+    private bool IsBraking()
+    {
+        return Input.GetKey(brakeKey) || Input.GetKey(altBrakeKey);
+    }
+
     private float UpdateSpeed()
     {
-        bool throttle = Input.GetKey(throttleKey);
-        bool brake = Input.GetKey(brakeKey);
+        bool throttle = Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey);
+        bool brake = IsBraking();
 
         if (shiftTimer > 0f) shiftTimer -= Time.deltaTime;
 
@@ -581,7 +650,8 @@ public class CarController : MonoBehaviour
         }
         else if (brake)
         {
-            currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, brakeDecelerationKmph * Time.deltaTime);
+            if (currentSpeedKmph > minBrakeSpeedKmph)
+                currentSpeedKmph = Mathf.Max(minBrakeSpeedKmph, currentSpeedKmph - brakeDecelerationKmph * Time.deltaTime);
             shiftTimer = 0f;
             TryDownshift();
         }
@@ -609,7 +679,8 @@ public class CarController : MonoBehaviour
         }
         else
         {
-            currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, decelerationKmph * Time.deltaTime);
+            float idleRate = currentSpeedKmph < baseSpeedKmph ? recoverAccelKmph : decelerationKmph;
+            currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, idleRate * Time.deltaTime);
             shiftTimer = 0f;
             TryDownshift();
         }
@@ -619,7 +690,7 @@ public class CarController : MonoBehaviour
 
     private void UpdateNitrousCharge()
     {
-        if (Input.GetKey(nitrousKey) && nitrousRemaining > 0f)
+        if (Input.GetKey(nitrousKey) && !IsBraking() && nitrousRemaining > 0f)
         {
             isBoosting = true;
             nitrousRemaining = Mathf.Max(0f, nitrousRemaining - Time.deltaTime);

@@ -91,6 +91,8 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private float yieldMaxDuration = 5f;
 
     private const float KmphToUnits = 1000f / 3600f;
+    private const float JoltPitch = 3f;
+    private const float JoltYaw = 2.5f;
     private const float WallLookAheadTime = 4f;
     private const float WallBandTime = 0.9f;
     private const float WallMinCatchTime = 0.8f;
@@ -149,6 +151,9 @@ public class TrafficSpawner : MonoBehaviour
         public float yieldTimer;
         public bool crashed;
         public BoxCollider box;
+        public float joltAmp;
+        public float joltTime;
+        public float joltSign;
         public float crashDecel;
     }
 
@@ -238,6 +243,17 @@ public class TrafficSpawner : MonoBehaviour
             if (c.go == null || c.box == null) continue;
             list.Add(new TrafficBox { box = c.box, speed = c.speed });
         }
+    }
+
+    public void BumpCar(BoxCollider hit, float pushSpeed)
+    {
+        ActiveCar c = FindCar(hit.transform);
+        if (c == null) return;
+
+        c.speed += pushSpeed;
+        c.joltAmp = 1f;
+        c.joltTime = 0f;
+        c.joltSign = Random.value < 0.5f ? -1f : 1f;
     }
 
     public void OnPlayerCrash(BoxCollider hit, float decel)
@@ -591,7 +607,23 @@ public class TrafficSpawner : MonoBehaviour
             yaw += c.signalDir * signalYaw * (0.5f + 0.5f * Mathf.Sin(Time.time * 22f));
         }
 
-        c.go.transform.SetPositionAndRotation(new Vector3(c.x, spawnY, c.z), Quaternion.Euler(0f, yaw, 0f));
+        float pitch = 0f;
+        if (c.joltAmp > 0f)
+        {
+            c.joltTime += Time.deltaTime;
+            float env = Mathf.Exp(-5f * c.joltTime) * c.joltAmp;
+            if (env < 0.01f)
+            {
+                c.joltAmp = 0f;
+            }
+            else
+            {
+                pitch = env * JoltPitch * Mathf.Sin(c.joltTime * 22f);
+                yaw += env * JoltYaw * c.joltSign * Mathf.Sin(c.joltTime * 15f);
+            }
+        }
+
+        c.go.transform.SetPositionAndRotation(new Vector3(c.x, spawnY, c.z), Quaternion.Euler(pitch, yaw, 0f));
     }
 
     private void UpdateWallAvoidance(float dt)
@@ -973,6 +1005,7 @@ public class TrafficSpawner : MonoBehaviour
         c.yieldMode = YieldMode.None;
         c.yieldTimer = 0f;
         c.crashed = false;
+        c.joltAmp = 0f;
         c.box = go.GetComponentInChildren<BoxCollider>(true);
         c.aggressive = canChange && Random.value < level.cutInChance;
         c.changesLeft = canChange && Random.value < level.laneChangeChance

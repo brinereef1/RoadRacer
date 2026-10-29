@@ -17,9 +17,23 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private float skin = 0.02f;
     [SerializeField] private float rearBias = 1f;
 
+    [Header("Front Hit Rule")]
+    [Range(0.05f, 0.9f)] [SerializeField] private float crashSpeedFraction = 0.3f;
+    [SerializeField] private bool logFrontHits = true;
+
+    [Header("Low Speed Bump")]
+    [SerializeField] private float bumpSpeedFactor = 0.5f;
+    [SerializeField] private float bumpPushSpeed = 6f;
+    [SerializeField] private float bumpPitch = 3f;
+
     [Header("Side Contact")]
     [SerializeField] private float sideSlowKmphPerSecond = 60f;
     [SerializeField] private float sideMinSpeedKmph = 20f;
+    [SerializeField] private float sideShoveSpeed = 3f;
+    [SerializeField] private float sideLockTime = 0.3f;
+    [SerializeField] private float sideRoll = 5f;
+    [SerializeField] private float sideYaw = 3f;
+    [SerializeField] private float sideImpactCooldown = 0.5f;
 
     [Header("Rear Hit (Game Over)")]
     [SerializeField] private float playerStopDecelKmph = 200f;
@@ -53,6 +67,8 @@ public class CollisionHandler : MonoBehaviour
     private CanvasGroup overlay;
     private bool crashed;
     private bool cinematic;
+    private float lastRearContact = -10f;
+    private float nextSideImpact;
     private Vector3 camVelocity;
     private Vector3 camVelocityRef;
     private Vector3 basePos;
@@ -129,8 +145,30 @@ public class CollisionHandler : MonoBehaviour
             {
                 pos.z -= oz + skin;
                 transform.position = pos;
+
+                bool fresh = Time.time - lastRearContact > 0.15f;
+                lastRearContact = Time.time;
+
+                if (fresh && !crashed)
+                {
+                    float limit = car.TopSpeedKmph * crashSpeedFraction;
+                    bool crash = car.CurrentSpeedKmph > limit;
+                    if (logFrontHits)
+                        Debug.Log($"Front hit at {car.CurrentSpeedKmph:0} km/h, crash above {limit:0} km/h: {(crash ? "crash" : "bump")}", this);
+
+                    if (crash)
+                    {
+                        BeginCrash(tb.box);
+                    }
+                    else
+                    {
+                        car.ScaleSpeed(bumpSpeedFactor);
+                        car.Impact(bumpPitch, 0f, 0f);
+                        traffic.BumpCar(tb.box, bumpPushSpeed);
+                    }
+                }
+
                 car.LimitSpeed(tb.speed * 3.6f);
-                if (!crashed) BeginCrash(tb.box);
             }
             else
             {
@@ -140,9 +178,17 @@ public class CollisionHandler : MonoBehaviour
             return;
         }
 
+        if (crashed) return;
+
         int dir = p.cx >= t.cx ? 1 : -1;
         car.BlockSide(pos.x + dir * (ox + skin), dir);
         car.SlowDown(sideSlowKmphPerSecond * Time.deltaTime, sideMinSpeedKmph);
+
+        if (Time.time >= nextSideImpact)
+        {
+            nextSideImpact = Time.time + sideImpactCooldown;
+            car.SideImpact(dir, sideShoveSpeed, sideLockTime, sideRoll, sideYaw);
+        }
     }
 
     private void BeginCrash(BoxCollider hit)
