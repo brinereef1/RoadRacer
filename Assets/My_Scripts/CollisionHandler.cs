@@ -12,6 +12,7 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private TrafficSpawner traffic;
     [SerializeField] private CameraFollow cameraFollow;
     [SerializeField] private BoxCollider playerBox;
+    [SerializeField] private string[] zoneTags = { "LowScore", "HighScore" };
 
     [Header("Contact")]
     [SerializeField] private float skin = 0.02f;
@@ -55,7 +56,7 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private float blackHoldTime = 0.2f;
     [SerializeField] private float fadeInTime = 0.7f;
 
-    private struct Rect2
+    public struct Rect2
     {
         public float cx, cz, hx, hz;
     }
@@ -89,7 +90,7 @@ public class CollisionHandler : MonoBehaviour
         if (car == null) car = GetComponent<CarController>();
         if (traffic == null) traffic = FindAnyObjectByType<TrafficSpawner>();
         if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow>();
-        if (playerBox == null) playerBox = GetComponentInChildren<BoxCollider>();
+        if (playerBox == null) playerBox = FindBodyBox();
 
         if (cameraFollow != null) camTf = cameraFollow.transform;
         else if (Camera.main != null) camTf = Camera.main.transform;
@@ -114,7 +115,14 @@ public class CollisionHandler : MonoBehaviour
         if (cinematic) UpdateCinematic();
     }
 
-    private static Rect2 GetRect(BoxCollider b)
+    private BoxCollider FindBodyBox()
+    {
+        foreach (BoxCollider b in GetComponentsInChildren<BoxCollider>())
+            if (System.Array.IndexOf(zoneTags, b.gameObject.tag) < 0) return b;
+        return null;
+    }
+
+    public static Rect2 GetRect(BoxCollider b)
     {
         Transform t = b.transform;
         Vector3 c = t.TransformPoint(b.center);

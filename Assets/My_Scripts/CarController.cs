@@ -480,6 +480,8 @@ public class CarController : MonoBehaviour
 
     public bool IsCrashed => crashed;
 
+    public bool IsThrottling => !crashed && (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey));
+
     public void SlowDown(float kmph, float minKmph)
     {
         if (crashed) return;

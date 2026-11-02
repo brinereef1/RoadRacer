@@ -79,6 +79,14 @@ public class CameraFollow : MonoBehaviour
     [SuffixLabel("s")]
     [SerializeField] private float distanceSmoothing = 0.4f;
 
+    [TabGroup("Camera", "Static")]
+    [Tooltip("X/Y are fixed world coordinates. Z is added to the authored chase distance behind the car (0 = keep it).")]
+    [SerializeField] private Vector3 staticOffset = new Vector3(-2.5f, 5f, 0f);
+
+    [TabGroup("Camera", "Static")]
+    [SuffixLabel("deg")]
+    [SerializeField] private Vector3 staticEuler = new Vector3(20f, 0f, 0f);
+
     [TabGroup("Camera", "Hood")]
     [SerializeField] private Vector3 hoodOffset = new Vector3(0f, 1f, 1.8f);
 
@@ -140,15 +148,12 @@ public class CameraFollow : MonoBehaviour
         }
     }
 
-    // LateUpdate runs after the car moves, so the camera never lags a frame behind.
     void LateUpdate()
     {
         GetDesiredTransform(out Vector3 desiredPos, out Quaternion desiredRot);
 
         if (view != CamView.Follow)
         {
-            // Fixed and car-mounted views should not chase their target,
-            // especially at low FPS where smoothing can look like jitter.
             positionVelocity = Vector3.zero;
             transform.position = desiredPos;
             transform.rotation = desiredRot;
@@ -174,10 +179,9 @@ public class CameraFollow : MonoBehaviour
         switch (view)
         {
             case CamView.StaticCenter:
-                // Stay at the road center on X/Y but follow the car forward on Z.
-                pos = staticPosition;
-                if (target != null) pos.z = target.position.z + followOffset.z;
-                rot = staticRotation;
+                pos = staticOffset;
+                if (target != null) pos.z = target.position.z + followOffset.z + staticOffset.z;
+                rot = Quaternion.Euler(staticEuler);
                 break;
 
             case CamView.Hood:
