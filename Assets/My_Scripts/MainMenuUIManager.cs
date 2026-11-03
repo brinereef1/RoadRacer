@@ -9,6 +9,13 @@ using UnityEngine.SceneManagement;
 
 public class MainMenuUIManager : MonoBehaviour
 {
+    public static string SelectedVehicleName { get; private set; }
+
+    public static void ClearSelectedVehicleName()
+    {
+        SelectedVehicleName = null;
+    }
+
     [Serializable]
     public class ThemeData
     {
@@ -17,38 +24,81 @@ public class MainMenuUIManager : MonoBehaviour
         public string sceneName;
     }
 
+    [Serializable]
+    public class VehicleData
+    {
+        public string vehicleName;
+
+        [Tooltip("Target camera local X position for this vehicle.")]
+        public float cameraLocalX;
+
+        [Tooltip("Preview vehicle rotation around the Y axis.")]
+        public float previewRotationY;
+    }
+
+
     [Header("Panels")]
     [SerializeField] private CanvasGroup mainMenuPanel;
     [SerializeField] private CanvasGroup themeSelectionPanel;
+    [SerializeField] private CanvasGroup vehicleSelectionPanel;
+
 
     [Header("Main Menu Buttons")]
     [SerializeField] private Button playButton;
     [SerializeField] private Button exitButton;
+
 
     [Header("Theme Selection UI")]
     [SerializeField] private CanvasGroup themeContentGroup;
     [SerializeField] private Image themePreviewImage;
     [SerializeField] private TMP_Text themeNameText;
 
-    [SerializeField] private Button previousArrowButton;
-    [SerializeField] private Button nextArrowButton;
-    [SerializeField] private Button selectButton;
+    [SerializeField] private Button previousThemeButton;
+    [SerializeField] private Button nextThemeButton;
+    [SerializeField] private Button selectThemeButton;
 
     [Header("Available Themes")]
-    [SerializeField] private List<ThemeData> themes = new List<ThemeData>();
+    [SerializeField] private List<ThemeData> themes = new();
+
+
+    [Header("Vehicle Selection UI")]
+    [SerializeField] private CanvasGroup vehicleInfoGroup;
+    [SerializeField] private TMP_Text vehicleNameText;
+
+    [SerializeField] private Button previousVehicleButton;
+    [SerializeField] private Button nextVehicleButton;
+    [SerializeField] private Button selectVehicleButton;
+
+    [Header("Vehicle References")]
+    [Tooltip("Exact name of the parent GameObject containing vehicle previews.")]
+    [SerializeField] private string vehicleParentObjectName = "VehicleRoot";
+
+    [Tooltip("Camera used to view the vehicle showroom.")]
+    [SerializeField] private Transform vehicleSelectionCamera;
+
+    [Header("Available Vehicles")]
+    [SerializeField] private List<VehicleData> vehicles = new();
+
 
     [Header("Panel Animation")]
     [SerializeField] private float fadeDuration = 0.3f;
 
     [Header("Theme Slide Animation")]
-    [SerializeField] private float slideDuration = 0.45f;
-    [SerializeField] private float slideSpacing = 80f;
-    [SerializeField] private float minimumSlideDistance = 400f;
+    [SerializeField] private float themeSlideDuration = 0.45f;
+    [SerializeField] private float themeSlideSpacing = 80f;
+    [SerializeField] private float minimumThemeSlideDistance = 400f;
+
+    [Header("Vehicle Camera Animation")]
+    [SerializeField] private float cameraMoveDuration = 0.7f;
 
     [Header("Animation Settings")]
     [SerializeField] private bool useUnscaledTime = true;
 
+
+    private GameObject vehicleParentObject;
+
     private int currentThemeIndex;
+    private int currentVehicleIndex;
 
     private bool isTransitioning;
     private bool isSliding;
@@ -62,34 +112,44 @@ public class MainMenuUIManager : MonoBehaviour
         playButton.onClick.AddListener(Play);
         exitButton.onClick.AddListener(Exit);
 
-        previousArrowButton.onClick.AddListener(PreviousTheme);
-        nextArrowButton.onClick.AddListener(NextTheme);
+        previousThemeButton.onClick.AddListener(PreviousTheme);
+        nextThemeButton.onClick.AddListener(NextTheme);
+        selectThemeButton.onClick.AddListener(SelectTheme);
 
-        selectButton.onClick.AddListener(SelectTheme);
+        previousVehicleButton.onClick.AddListener(PreviousVehicle);
+        nextVehicleButton.onClick.AddListener(NextVehicle);
+        selectVehicleButton.onClick.AddListener(SelectVehicle);
     }
 
 
     private void Start()
     {
-        // Main menu initialization.
-
         mainMenuPanel.gameObject.SetActive(true);
         mainMenuPanel.alpha = 1f;
         mainMenuPanel.interactable = true;
         mainMenuPanel.blocksRaycasts = true;
 
-        // Theme panel initialization.
+        InitializeHiddenPanel(themeSelectionPanel);
 
-        themeSelectionPanel.gameObject.SetActive(false);
-        themeSelectionPanel.alpha = 0f;
-        themeSelectionPanel.interactable = false;
-        themeSelectionPanel.blocksRaycasts = false;
+        InitializeHiddenPanel(vehicleSelectionPanel);
 
         themeContentGroup.alpha = 1f;
+        vehicleInfoGroup.alpha = 1f;
 
         currentThemeIndex = 0;
+        currentVehicleIndex = 0;
 
         UpdateThemePreview();
+        UpdateVehicleUI();
+    }
+
+
+    private void InitializeHiddenPanel(CanvasGroup panel)
+    {
+        panel.gameObject.SetActive(false);
+        panel.alpha = 0f;
+        panel.interactable = false;
+        panel.blocksRaycasts = false;
     }
 
 
@@ -98,26 +158,24 @@ public class MainMenuUIManager : MonoBehaviour
         playButton.onClick.RemoveListener(Play);
         exitButton.onClick.RemoveListener(Exit);
 
-        previousArrowButton.onClick.RemoveListener(PreviousTheme);
-        nextArrowButton.onClick.RemoveListener(NextTheme);
+        previousThemeButton.onClick.RemoveListener(PreviousTheme);
+        nextThemeButton.onClick.RemoveListener(NextTheme);
+        selectThemeButton.onClick.RemoveListener(SelectTheme);
 
-        selectButton.onClick.RemoveListener(SelectTheme);
+        previousVehicleButton.onClick.RemoveListener(PreviousVehicle);
+        nextVehicleButton.onClick.RemoveListener(NextVehicle);
+        selectVehicleButton.onClick.RemoveListener(SelectVehicle);
     }
 
-
-    // =========================================
-    // MAIN MENU
-    // =========================================
 
     private void Play()
     {
         if (isTransitioning)
             return;
 
-        StartCoroutine(SwitchPanels(
-            mainMenuPanel,
-            themeSelectionPanel
-        ));
+        StartCoroutine(
+            SwitchPanels(mainMenuPanel, themeSelectionPanel)
+        );
     }
 
 
@@ -131,10 +189,6 @@ public class MainMenuUIManager : MonoBehaviour
     }
 
 
-    // =========================================
-    // PANEL TRANSITION
-    // =========================================
-
     private IEnumerator SwitchPanels(
         CanvasGroup fromPanel,
         CanvasGroup toPanel)
@@ -144,21 +198,20 @@ public class MainMenuUIManager : MonoBehaviour
         fromPanel.interactable = false;
         fromPanel.blocksRaycasts = false;
 
-        // Fade out current panel.
-
         yield return FadePanel(fromPanel, 0f);
 
         fromPanel.gameObject.SetActive(false);
 
-        // Enable destination panel.
-
         toPanel.gameObject.SetActive(true);
+
+        if (toPanel == vehicleSelectionPanel)
+        {
+            PrepareVehicleSelection();
+        }
         toPanel.alpha = 0f;
 
         toPanel.interactable = false;
         toPanel.blocksRaycasts = false;
-
-        // Fade in destination panel.
 
         yield return FadePanel(toPanel, 1f);
 
@@ -169,7 +222,9 @@ public class MainMenuUIManager : MonoBehaviour
     }
 
 
-    private IEnumerator FadePanel(CanvasGroup panel, float targetAlpha)
+    private IEnumerator FadePanel(
+        CanvasGroup panel,
+        float targetAlpha)
     {
         float startAlpha = panel.alpha;
         float elapsed = 0f;
@@ -200,10 +255,6 @@ public class MainMenuUIManager : MonoBehaviour
     }
 
 
-    // =========================================
-    // THEME NAVIGATION
-    // =========================================
-
     private void PreviousTheme()
     {
         ChangeTheme(-1);
@@ -221,12 +272,7 @@ public class MainMenuUIManager : MonoBehaviour
         if (isSliding || isTransitioning)
             return;
 
-        if (themes == null || themes.Count < 2)
-            return;
-
         int nextIndex = currentThemeIndex + direction;
-
-        // Prevent navigation beyond the first or last theme.
 
         if (nextIndex < 0 || nextIndex >= themes.Count)
             return;
@@ -235,76 +281,49 @@ public class MainMenuUIManager : MonoBehaviour
     }
 
 
-    // =========================================
-    // THEME SLIDE + FADE ANIMATION
-    // =========================================
-
     private IEnumerator SlideToTheme(int nextIndex, int direction)
     {
         isSliding = true;
 
         RectTransform rect = themePreviewImage.rectTransform;
 
-        Vector2 centerPosition = rect.anchoredPosition;
+        Vector2 center = rect.anchoredPosition;
 
-        float slideDistance = Mathf.Max(
-            rect.rect.width + slideSpacing,
-            minimumSlideDistance
+        float distance = Mathf.Max(
+            rect.rect.width + themeSlideSpacing,
+            minimumThemeSlideDistance
         );
-
-        // Next theme moves current image to the left.
-        // Previous theme moves current image to the right.
 
         Vector2 exitDirection = direction > 0
             ? Vector2.left
             : Vector2.right;
 
-        Vector2 exitPosition =
-            centerPosition + exitDirection * slideDistance;
+        Vector2 exitPosition = center + exitDirection * distance;
 
-        // STEP 1: Slide out and fade out.
-
-        yield return AnimatePreview(
-            rect,
-            centerPosition,
-            exitPosition,
-            1f,
-            0f
+        yield return AnimateTheme(
+            rect, center, exitPosition, 1f, 0f
         );
-
-        // STEP 2: Change theme while invisible.
 
         currentThemeIndex = nextIndex;
 
         UpdateThemePreview();
 
-        // Position new image on the opposite side.
-
-        Vector2 entryPosition =
-            centerPosition - exitDirection * slideDistance;
+        Vector2 entryPosition = center - exitDirection * distance;
 
         rect.anchoredPosition = entryPosition;
 
-        // STEP 3: Slide in and fade in.
-
-        yield return AnimatePreview(
-            rect,
-            entryPosition,
-            centerPosition,
-            0f,
-            1f
+        yield return AnimateTheme(
+            rect, entryPosition, center, 0f, 1f
         );
 
-        // Restore exact position and opacity.
-
-        rect.anchoredPosition = centerPosition;
+        rect.anchoredPosition = center;
         themeContentGroup.alpha = 1f;
 
         isSliding = false;
     }
 
 
-    private IEnumerator AnimatePreview(
+    private IEnumerator AnimateTheme(
         RectTransform rect,
         Vector2 startPosition,
         Vector2 targetPosition,
@@ -313,20 +332,20 @@ public class MainMenuUIManager : MonoBehaviour
     {
         float elapsed = 0f;
 
-        if (slideDuration <= 0f)
+        if (themeSlideDuration <= 0f)
         {
             rect.anchoredPosition = targetPosition;
             themeContentGroup.alpha = targetAlpha;
             yield break;
         }
 
-        while (elapsed < slideDuration)
+        while (elapsed < themeSlideDuration)
         {
             elapsed += DeltaTime;
 
-            float t = Mathf.Clamp01(elapsed / slideDuration);
-
-            // Smooth easing for both movement and fading.
+            float t = Mathf.Clamp01(
+                elapsed / themeSlideDuration
+            );
 
             t = Mathf.SmoothStep(0f, 1f, t);
 
@@ -350,61 +369,32 @@ public class MainMenuUIManager : MonoBehaviour
     }
 
 
-    // =========================================
-    // THEME PREVIEW UPDATE
-    // =========================================
-
     private void UpdateThemePreview()
     {
         if (themes == null || themes.Count == 0)
         {
-            Debug.LogWarning("No themes have been assigned!");
-
-            previousArrowButton.gameObject.SetActive(false);
-            nextArrowButton.gameObject.SetActive(false);
-
-            selectButton.interactable = false;
-
+            previousThemeButton.gameObject.SetActive(false);
+            nextThemeButton.gameObject.SetActive(false);
+            selectThemeButton.interactable = false;
             return;
         }
 
         ThemeData selectedTheme = themes[currentThemeIndex];
 
-        // Update preview image.
-
         themePreviewImage.sprite = selectedTheme.previewImage;
-
-        // Update theme name.
-
         themeNameText.text = selectedTheme.themeName;
 
-        // Update arrow visibility.
-
-        UpdateArrowVisibility();
-
-        selectButton.interactable = true;
-    }
-
-
-    private void UpdateArrowVisibility()
-    {
-        // Hide previous arrow on first theme.
-
-        previousArrowButton.gameObject.SetActive(
+        previousThemeButton.gameObject.SetActive(
             currentThemeIndex > 0
         );
 
-        // Hide next arrow on last theme.
-
-        nextArrowButton.gameObject.SetActive(
+        nextThemeButton.gameObject.SetActive(
             currentThemeIndex < themes.Count - 1
         );
+
+        selectThemeButton.interactable = true;
     }
 
-
-    // =========================================
-    // SELECT THEME
-    // =========================================
 
     private void SelectTheme()
     {
@@ -414,18 +404,233 @@ public class MainMenuUIManager : MonoBehaviour
         if (themes == null || themes.Count == 0)
             return;
 
-        string selectedScene = themes[currentThemeIndex].sceneName;
-
-        if (string.IsNullOrWhiteSpace(selectedScene))
+        if (vehicles == null || vehicles.Count == 0)
         {
-            Debug.LogError("Selected theme has no scene name assigned!");
+            Debug.LogError("No vehicles have been configured!");
+            return;
+        }
+
+        if (vehicleSelectionCamera == null)
+        {
+            Debug.LogError("Vehicle selection camera is not assigned!");
+            return;
+        }
+
+        currentVehicleIndex = 0;
+
+        StartCoroutine(
+            SwitchPanels(themeSelectionPanel, vehicleSelectionPanel)
+        );
+    }
+
+
+    private void PrepareVehicleSelection()
+    {
+        if (vehicles.Count == 0 || vehicleSelectionCamera == null)
+            return;
+
+        if (vehicleParentObject == null)
+        {
+            vehicleParentObject = FindSceneObjectIncludingInactive(
+                vehicleParentObjectName
+            );
+        }
+
+        if (vehicleParentObject == null)
+        {
+            Debug.LogError($"'{vehicleParentObjectName}' was not found!");
+            return;
+        }
+
+        vehicleParentObject.SetActive(true);
+
+        foreach (Transform child in vehicleParentObject.transform)
+        {
+            child.gameObject.SetActive(true);
+        }
+
+        UpdateVehicleUI();
+
+        Vector3 cameraPosition = vehicleSelectionCamera.localPosition;
+        cameraPosition.x = vehicles[currentVehicleIndex].cameraLocalX;
+
+        vehicleSelectionCamera.localPosition = cameraPosition;
+    }
+
+
+
+
+    private void PreviousVehicle()
+    {
+        ChangeVehicle(-1);
+    }
+
+
+    private void NextVehicle()
+    {
+        ChangeVehicle(1);
+    }
+
+
+    private void ChangeVehicle(int direction)
+    {
+        if (isSliding || isTransitioning)
+            return;
+
+        if (vehicles == null || vehicles.Count < 2)
+            return;
+
+        int nextIndex = currentVehicleIndex + direction;
+
+        if (nextIndex < 0 || nextIndex >= vehicles.Count)
+            return;
+
+        StartCoroutine(ChangeVehicleRoutine(nextIndex));
+    }
+
+    private IEnumerator ChangeVehicleRoutine(int nextIndex)
+    {
+        isSliding = true;
+
+        currentVehicleIndex = nextIndex;
+
+        UpdateVehicleUI();
+
+        yield return MoveCameraToVehicle(
+            vehicles[currentVehicleIndex].cameraLocalX
+        );
+
+        isSliding = false;
+    }
+
+
+    private IEnumerator MoveCameraToVehicle(float targetX)
+    {
+        Vector3 startPosition = vehicleSelectionCamera.localPosition;
+
+        Vector3 targetPosition = startPosition;
+
+        targetPosition.x = targetX;
+
+        float elapsed = 0f;
+
+        if (cameraMoveDuration <= 0f)
+        {
+            vehicleSelectionCamera.localPosition = targetPosition;
+            yield break;
+        }
+
+        while (elapsed < cameraMoveDuration)
+        {
+            elapsed += DeltaTime;
+
+            float t = Mathf.Clamp01(elapsed / cameraMoveDuration);
+
+            t = Mathf.SmoothStep(0f, 1f, t);
+
+            vehicleSelectionCamera.localPosition = Vector3.Lerp(
+                startPosition,
+                targetPosition,
+                t
+            );
+
+            yield return null;
+        }
+
+        vehicleSelectionCamera.localPosition = targetPosition;
+    }
+
+    private void SetAllMenuVehicles(bool active)
+    {
+        if (vehicleParentObject == null)
+            return;
+
+        foreach (Transform child in vehicleParentObject.transform)
+        {
+            child.gameObject.SetActive(active);
+        }
+    }
+
+
+    private void UpdateVehicleUI()
+    {
+        if (vehicles == null || vehicles.Count == 0)
+        {
+            previousVehicleButton.gameObject.SetActive(false);
+            nextVehicleButton.gameObject.SetActive(false);
+            selectVehicleButton.interactable = false;
+            return;
+        }
+
+        vehicleNameText.text = vehicles[currentVehicleIndex].vehicleName;
+
+        previousVehicleButton.gameObject.SetActive(
+            currentVehicleIndex > 0
+        );
+
+        nextVehicleButton.gameObject.SetActive(
+            currentVehicleIndex < vehicles.Count - 1
+        );
+
+        selectVehicleButton.interactable = true;
+    }
+
+
+    private void SelectVehicle()
+    {
+        if (isSliding || isTransitioning)
+            return;
+
+        if (vehicles == null || vehicles.Count == 0)
+            return;
+
+        if (themes == null || themes.Count == 0)
+            return;
+
+        string sceneName = themes[currentThemeIndex].sceneName;
+
+        string selectedVehicle = vehicles[currentVehicleIndex].vehicleName;
+
+        if (string.IsNullOrWhiteSpace(sceneName) ||
+            string.IsNullOrWhiteSpace(selectedVehicle))
+        {
+            Debug.LogError("Scene name or vehicle name is missing!");
+            return;
+        }
+
+        SelectedVehicleName = selectedVehicle;
+
+        if (!Application.CanStreamedLevelBeLoaded(sceneName))
+        {
+            Debug.LogError(
+                $"Scene '{sceneName}' is not included in Build Settings!"
+            );
             return;
         }
 
         Debug.Log(
-            "Loading Theme: " + themes[currentThemeIndex].themeName
+            $"Loading {sceneName} with vehicle {SelectedVehicleName}"
         );
 
-        SceneManager.LoadScene(selectedScene);
+        SceneManager.LoadScene(sceneName);
     }
+
+
+    private GameObject FindSceneObjectIncludingInactive(string objectName)
+    {
+        GameObject[] objects = Resources.FindObjectsOfTypeAll<GameObject>();
+
+        foreach (GameObject obj in objects)
+        {
+            if (obj.name == objectName &&
+                obj.scene.IsValid() &&
+                obj.scene == gameObject.scene)
+            {
+                return obj;
+            }
+        }
+
+        return null;
+    }
+
 }

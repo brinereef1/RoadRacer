@@ -478,8 +478,6 @@ public class RoadSpawner : MonoBehaviour
 
         if (tunnelZones.Count == 0)
         {
-            Debug.LogWarning($"RoadSpawner: no BoxCollider found under a child named '{tunnelName}'. " +
-                            "Landmarks will not avoid the tunnel.", this);
             return;
         }
 
