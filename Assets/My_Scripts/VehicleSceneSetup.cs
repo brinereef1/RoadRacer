@@ -1,6 +1,6 @@
-
 using UnityEngine;
 
+[DefaultExecutionOrder(-200)]
 public class VehicleSceneSetup : MonoBehaviour
 {
     [Header("Vehicle Parent")]
@@ -50,6 +50,9 @@ public class VehicleSceneSetup : MonoBehaviour
         {
             child.gameObject.SetActive(child == selectedChild);
         }
+
+        CarController car = FindAnyObjectByType<CarController>();
+        if (car != null) car.BindVehicle(selectedChild);
         
         Debug.Log($"Activated gameplay vehicle: {selectedVehicle}");
     }

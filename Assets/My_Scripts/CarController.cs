@@ -358,6 +358,79 @@ public class CarController : MonoBehaviour
     [SuffixLabel("deg/s")]
     [SerializeField] private float wheelSteerSpeed = 120f;
 
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Vehicle Parts")]
+    [Tooltip("Child of the selected vehicle that holds the tires.")]
+    [SerializeField] private string tirePartsName = "TIREPARTS";
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Vehicle Parts")]
+    [Tooltip("Name of the front-left tire under the tire parts.")]
+    [SerializeField] private string frontLeftTireName = "TIRE1";
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Vehicle Parts")]
+    [Tooltip("Name of the front-right tire under the tire parts.")]
+    [SerializeField] private string frontRightTireName = "TIRE2";
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Vehicle Parts")]
+    [Tooltip("Child of the selected vehicle that holds the steering parts.")]
+    [SerializeField] private string steeringPartsName = "STEERINGPARTS";
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Vehicle Parts")]
+    [Tooltip("Name of the steering handle under the steering parts.")]
+    [SerializeField] private string steerHandleName = "STEERINGPART";
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [Tooltip("Steering handle transform. Filled automatically from the selected vehicle.")]
+    [SerializeField] private Transform steerHandle;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [Tooltip("Handle angle at full lock (degrees).")]
+    [Range(0f, 180f)]
+    [SuffixLabel("deg")]
+    [SerializeField] private float maxHandleAngle = 60f;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [Tooltip("Sideways distance still left to cover that gives full lock. Smaller moves turn the handle proportionally less.")]
+    [MinValue(0.1f)]
+    [SuffixLabel("m")]
+    [SerializeField] private float handleFullLockOffset = 2f;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [Tooltip("Smoothing time of the handle rotation. Higher = heavier, lazier handle.")]
+    [MinValue(0f)]
+    [SuffixLabel("s")]
+    [SerializeField] private float handleSmoothTime = 0.1f;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [Tooltip("Local axis the handle rotates around.")]
+    [SerializeField] private Vector3 handleAxis = Vector3.up;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [Tooltip("Flip the rotation direction.")]
+    [SerializeField] private bool invertHandle = false;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [Tooltip("Ignore lane changes and use the manual angle below for testing.")]
+    [SerializeField] private bool manualHandle = false;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [ShowIf("manualHandle")]
+    [Range(-180f, 180f)]
+    [SuffixLabel("deg")]
+    [SerializeField] private float manualHandleAngle = 0f;
+
     private float minX;
     private float maxX;
     private float subdivisionStep;
@@ -371,6 +444,9 @@ public class CarController : MonoBehaviour
     private Quaternion carBaseRotation;
     private Quaternion frontLeftBaseRotation;
     private Quaternion frontRightBaseRotation;
+    private Quaternion steerHandleBaseRotation;
+    private float currentHandleAngle;
+    private float handleVelocity;
     private float currentTilt;
     private float currentYaw;
     private float currentWheelSteer;
@@ -427,8 +503,59 @@ public class CarController : MonoBehaviour
         if (carBody == null) carBody = transform;
         bodyBaseRotation = carBody.localRotation;
 
+        CaptureVisualBases();
+    }
+
+    public void BindVehicle(Transform vehicle)
+    {
+        if (vehicle == null) return;
+
+        Transform tires = FindDeep(vehicle, tirePartsName);
+        Transform tireRoot = tires != null ? tires : vehicle;
+        Transform left = FindDeep(tireRoot, frontLeftTireName);
+        Transform right = FindDeep(tireRoot, frontRightTireName);
+
+        Transform steering = FindDeep(vehicle, steeringPartsName);
+        Transform handle = FindDeep(steering != null ? steering : vehicle, steerHandleName);
+
+        if (left != null) frontLeftWheel = left;
+        else Debug.LogWarning($"CarController: '{frontLeftTireName}' not found under '{vehicle.name}'.", this);
+
+        if (right != null) frontRightWheel = right;
+        else Debug.LogWarning($"CarController: '{frontRightTireName}' not found under '{vehicle.name}'.", this);
+
+        if (handle != null) steerHandle = handle;
+        else Debug.LogWarning($"CarController: '{steerHandleName}' not found under '{vehicle.name}'.", this);
+
+        CaptureVisualBases();
+    }
+
+    private void CaptureVisualBases()
+    {
         if (frontLeftWheel != null) frontLeftBaseRotation = frontLeftWheel.localRotation;
         if (frontRightWheel != null) frontRightBaseRotation = frontRightWheel.localRotation;
+        if (steerHandle != null) steerHandleBaseRotation = steerHandle.localRotation;
+    }
+
+    private static Transform FindDeep(Transform root, string childName)
+    {
+        if (root == null || string.IsNullOrEmpty(childName)) return null;
+
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (t != root && string.Equals(t.name, childName, System.StringComparison.OrdinalIgnoreCase)) return t;
+        return null;
+    }
+
+    private void ApplySteerHandle(float offset)
+    {
+        if (steerHandle == null) return;
+
+        float target = manualHandle
+            ? manualHandleAngle
+            : Mathf.Clamp(offset / Mathf.Max(0.01f, handleFullLockOffset), -1f, 1f) * maxHandleAngle * (invertHandle ? -1f : 1f);
+
+        currentHandleAngle = Mathf.SmoothDampAngle(currentHandleAngle, target, ref handleVelocity, handleSmoothTime);
+        steerHandle.localRotation = steerHandleBaseRotation * Quaternion.AngleAxis(currentHandleAngle, handleAxis);
     }
 
     void Update()
@@ -474,6 +601,7 @@ public class CarController : MonoBehaviour
         }
         ApplyCarOrientation(steerInput);
         ApplyWheelSteer(input);
+        ApplySteerHandle(steerTarget - pos.x);
 
         wasSteering = input != 0f;
     }
@@ -571,6 +699,7 @@ public class CarController : MonoBehaviour
 
         ApplyCarOrientation(0f);
         ApplyWheelSteer(0f);
+        ApplySteerHandle(0f);
         TryDownshift();
     }
 

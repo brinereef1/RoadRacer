@@ -74,7 +74,7 @@ public class ScoreManager : MonoBehaviour
 
         if (car != null)
         {
-            foreach (BoxCollider b in car.GetComponentsInChildren<BoxCollider>(true))
+            foreach (BoxCollider b in car.GetComponentsInChildren<BoxCollider>())
             {
                 if (HasZone(b)) continue;
 

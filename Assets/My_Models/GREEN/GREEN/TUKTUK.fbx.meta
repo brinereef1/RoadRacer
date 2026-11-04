@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 76e40a39747b45041954a96644806057
+guid: 0daf4124cba3ba343875318cd92b7008
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
@@ -8,7 +8,7 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: TUKTUK
-    second: {fileID: 2100000, guid: ccdd6f1869940ac48a31b531afd0189c, type: 2}
+    second: {fileID: 2100000, guid: 811a004854d65bf4da50ab4cb336e3ef, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

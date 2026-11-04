@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -6,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
 
 public class MainMenuUIManager : MonoBehaviour
 {
@@ -79,6 +79,8 @@ public class MainMenuUIManager : MonoBehaviour
     [Header("Available Vehicles")]
     [SerializeField] private List<VehicleData> vehicles = new();
 
+    [Header("Vehicle Rotation")]
+    [SerializeField] private float mouseDragRotationSensitivity = 0.5f;
 
     [Header("Panel Animation")]
     [SerializeField] private float fadeDuration = 0.3f;
@@ -106,6 +108,14 @@ public class MainMenuUIManager : MonoBehaviour
     private float DeltaTime =>
         useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
 
+    // Stores each vehicle's original rotation.
+    private readonly Dictionary<Transform, Quaternion> vehicleInitialRotations = new();
+
+    // Stores the rotation applied through mouse dragging.
+    private readonly Dictionary<Transform, float> vehicleRotationAngles = new();
+
+    private bool isDraggingVehicle;
+    private float lastMouseX;
 
     private void Awake()
     {
@@ -154,6 +164,68 @@ public class MainMenuUIManager : MonoBehaviour
         panel.blocksRaycasts = false;
     }
 
+    private void Update()
+    {
+        if (!vehicleSelectionPanel.gameObject.activeInHierarchy ||
+            !vehicleSelectionPanel.interactable ||
+            isTransitioning ||
+            isSliding ||
+            vehicleParentObject == null)
+        {
+            isDraggingVehicle = false;
+            return;
+        }
+
+        // Start dragging.
+        if (Input.GetMouseButtonDown(0))
+        {
+            // Block only actual interactive UI controls.
+            if (IsPointerOverInteractiveUI())
+                return;
+
+            isDraggingVehicle = true;
+            lastMouseX = Input.mousePosition.x;
+        }
+
+        // Stop dragging.
+        if (Input.GetMouseButtonUp(0))
+        {
+            isDraggingVehicle = false;
+        }
+
+        if (!isDraggingVehicle || !Input.GetMouseButton(0))
+            return;
+
+        if (currentVehicleIndex < 0 ||
+            currentVehicleIndex >= vehicles.Count)
+            return;
+
+        Transform selectedVehicle = vehicleParentObject.transform.Find(
+            vehicles[currentVehicleIndex].vehicleName
+        );
+
+        if (selectedVehicle == null)
+            return;
+
+        if (!vehicleInitialRotations.ContainsKey(selectedVehicle))
+            return;
+
+        float currentMouseX = Input.mousePosition.x;
+        float mouseDeltaX = currentMouseX - lastMouseX;
+
+        lastMouseX = currentMouseX;
+
+        vehicleRotationAngles[selectedVehicle] +=
+            mouseDeltaX * mouseDragRotationSensitivity;
+
+        selectedVehicle.localRotation =
+            vehicleInitialRotations[selectedVehicle] *
+            Quaternion.Euler(
+                0f,
+                vehicleRotationAngles[selectedVehicle],
+                0f
+            );
+    }
 
     private void OnDestroy()
     {
@@ -168,7 +240,6 @@ public class MainMenuUIManager : MonoBehaviour
         nextVehicleButton.onClick.RemoveListener(NextVehicle);
         selectVehicleButton.onClick.RemoveListener(SelectVehicle);
     }
-
 
     private void Play()
     {
@@ -446,9 +517,17 @@ public class MainMenuUIManager : MonoBehaviour
 
         vehicleParentObject.SetActive(true);
 
+        // Enable every showroom vehicle and capture its original rotation.
         foreach (Transform child in vehicleParentObject.transform)
         {
             child.gameObject.SetActive(true);
+
+            // Capture the original rotation only once.
+            if (!vehicleInitialRotations.ContainsKey(child))
+            {
+                vehicleInitialRotations.Add(child, child.localRotation);
+                vehicleRotationAngles.Add(child, 0f);
+            }
         }
 
         UpdateVehicleUI();
@@ -542,18 +621,6 @@ public class MainMenuUIManager : MonoBehaviour
         vehicleSelectionCamera.localPosition = targetPosition;
     }
 
-    private void SetAllMenuVehicles(bool active)
-    {
-        if (vehicleParentObject == null)
-            return;
-
-        foreach (Transform child in vehicleParentObject.transform)
-        {
-            child.gameObject.SetActive(active);
-        }
-    }
-
-
     private void UpdateVehicleUI()
     {
         if (vehicles == null || vehicles.Count == 0)
@@ -635,4 +702,28 @@ public class MainMenuUIManager : MonoBehaviour
         return null;
     }
 
+    private bool IsPointerOverInteractiveUI()
+    {
+        if (EventSystem.current == null)
+            return false;
+
+        PointerEventData pointerData =
+            new PointerEventData(EventSystem.current);
+
+        pointerData.position = Input.mousePosition;
+
+        List<RaycastResult> results = new List<RaycastResult>();
+
+        EventSystem.current.RaycastAll(pointerData, results);
+
+        foreach (RaycastResult result in results)
+        {
+            // Ignore decorative images and text.
+            // Only block dragging over interactive controls.
+            if (result.gameObject.GetComponentInParent<Selectable>() != null)
+                return true;
+        }
+
+        return false;
+    }
 }
