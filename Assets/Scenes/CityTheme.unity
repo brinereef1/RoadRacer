@@ -504,7 +504,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   target: {fileID: 238810640}
   switchKey: 99
-  view: 0
+  view: 3
   smoothing: 0.12
   followX: 1
   followY: 1
@@ -515,11 +515,11 @@ MonoBehaviour:
   midDistance: 10
   farDistance: 12
   distanceSmoothing: 0.4
-  staticOffset: {x: -4.7, y: 5, z: 0}
+  staticOffset: {x: -2.5, y: 5, z: 0}
   staticEuler: {x: 20, y: 0, z: 0}
   hoodOffset: {x: 0, y: 2, z: 2}
   hoodEuler: {x: 0, y: -1, z: 0}
-  insideOffset: {x: 0, y: 4, z: 0.2}
+  insideOffset: {x: 0.12, y: 3.7, z: 0.2}
   insideEuler: {x: 0, y: -1, z: 0}
   enableCameraRoll: 1
   maxCameraRoll: 4
@@ -1444,31 +1444,31 @@ MonoBehaviour:
   levels:
   - label: Level 1
     startDistance: 0
-    spawnDensity: 0.2
+    spawnDensity: 0.5
     laneChangeChance: 0
     laneChangesPerCar: {x: 0, y: 0}
     cutInChance: 0
   - label: Level 2
-    startDistance: 600
-    spawnDensity: 0.3
+    startDistance: 1000
+    spawnDensity: 0.8
     laneChangeChance: 0
     laneChangesPerCar: {x: 0, y: 0}
     cutInChance: 0
   - label: Level 3
-    startDistance: 1400
-    spawnDensity: 0.5
+    startDistance: 2000
+    spawnDensity: 1
     laneChangeChance: 0.5
     laneChangesPerCar: {x: 1, y: 1}
     cutInChance: 0
   - label: Level 4
-    startDistance: 2400
-    spawnDensity: 0.7
+    startDistance: 3000
+    spawnDensity: 1.3
     laneChangeChance: 0.8
     laneChangesPerCar: {x: 1, y: 3}
     cutInChance: 0.8
   - label: Level 5
-    startDistance: 3600
-    spawnDensity: 1
+    startDistance: 4000
+    spawnDensity: 1.5
     laneChangeChance: 1
     laneChangesPerCar: {x: 2, y: 4}
     cutInChance: 0.5

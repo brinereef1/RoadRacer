@@ -50,8 +50,7 @@ public class VehicleSceneSetup : MonoBehaviour
         {
             child.gameObject.SetActive(child == selectedChild);
         }
-
-        MainMenuUIManager.ClearSelectedVehicleName();
+        
         Debug.Log($"Activated gameplay vehicle: {selectedVehicle}");
     }
 

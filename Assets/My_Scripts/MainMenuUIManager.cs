@@ -109,6 +109,8 @@ public class MainMenuUIManager : MonoBehaviour
 
     private void Awake()
     {
+        SelectedVehicleName = null;
+        
         playButton.onClick.AddListener(Play);
         exitButton.onClick.AddListener(Exit);
 
