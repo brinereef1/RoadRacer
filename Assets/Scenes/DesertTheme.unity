@@ -318,6 +318,11 @@ MonoBehaviour:
   frontRightWheel: {fileID: 7180004094179560468}
   maxWheelSteerAngle: 25
   wheelSteerSpeed: 120
+  upgradeConfig: {fileID: 11400000, guid: e61366ec62c3c6d459f8a5a43a90acbc, type: 2}
+  topSpeedPerLevel: 8
+  handlingPerLevel: 10
+  brakingPerLevel: 12
+  nitrousPerLevel: 20
   tirePartsName: TIREPARTS
   frontLeftTireName: TIRE1
   frontRightTireName: TIRE2
@@ -682,7 +687,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.08715578, y: 0, z: 0, w: 0.9961947}
+  m_LocalRotation: {x: 0.3696438, y: -0.23911758, z: 0.099045746, w: 0.89239913}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0

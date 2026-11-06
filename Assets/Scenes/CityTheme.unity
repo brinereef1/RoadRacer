@@ -318,6 +318,11 @@ MonoBehaviour:
   frontRightWheel: {fileID: 0}
   maxWheelSteerAngle: 25
   wheelSteerSpeed: 120
+  upgradeConfig: {fileID: 11400000, guid: e61366ec62c3c6d459f8a5a43a90acbc, type: 2}
+  topSpeedPerLevel: 8
+  handlingPerLevel: 10
+  brakingPerLevel: 12
+  nitrousPerLevel: 20
   tirePartsName: TIREPARTS
   frontLeftTireName: TIRE1
   frontRightTireName: TIRE2
@@ -519,7 +524,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   target: {fileID: 0}
   switchKey: 99
-  view: 3
+  view: 1
   smoothing: 0.12
   followX: 1
   followY: 1
@@ -530,7 +535,7 @@ MonoBehaviour:
   midDistance: 10
   farDistance: 12
   distanceSmoothing: 0.4
-  staticOffset: {x: -2.5, y: 5, z: 0}
+  staticOffset: {x: -5.3, y: 5, z: 0}
   staticEuler: {x: 20, y: 0, z: 0}
   hoodOffset: {x: 0, y: 2, z: 2}
   hoodEuler: {x: 0, y: -1, z: 0}
@@ -682,7 +687,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.08715578, y: 0, z: 0, w: 0.9961947}
+  m_LocalRotation: {x: 0.3696438, y: -0.23911758, z: 0.099045746, w: 0.89239913}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -27052,7 +27057,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &8958257819176221000
 Transform:
   m_ObjectHideFlags: 0

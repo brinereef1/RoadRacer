@@ -358,6 +358,34 @@ public class CarController : MonoBehaviour
     [SuffixLabel("deg/s")]
     [SerializeField] private float wheelSteerSpeed = 120f;
 
+    [TabGroup("Car", "Upgrades")]
+    [Tooltip("Optional shared asset. The menu reads this car's real stat values from it. It is filled automatically from this component in the editor.")]
+    [SerializeField] private VehicleUpgradeConfig upgradeConfig;
+
+    [TabGroup("Car", "Upgrades")]
+    [Tooltip("Top speed (and nitrous top speed) gained per upgrade level, in percent.")]
+    [MinValue(0)]
+    [SuffixLabel("%")]
+    [SerializeField] private float topSpeedPerLevel = 8f;
+
+    [TabGroup("Car", "Upgrades")]
+    [Tooltip("Steering speed gained (and smoothing time cut) per upgrade level, in percent.")]
+    [MinValue(0)]
+    [SuffixLabel("%")]
+    [SerializeField] private float handlingPerLevel = 10f;
+
+    [TabGroup("Car", "Upgrades")]
+    [Tooltip("Brake strength gained per upgrade level, in percent.")]
+    [MinValue(0)]
+    [SuffixLabel("%")]
+    [SerializeField] private float brakingPerLevel = 12f;
+
+    [TabGroup("Car", "Upgrades")]
+    [Tooltip("Nitrous duration gained per upgrade level, in percent.")]
+    [MinValue(0)]
+    [SuffixLabel("%")]
+    [SerializeField] private float nitrousPerLevel = 20f;
+
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Vehicle Parts")]
     [Tooltip("Child of the selected vehicle that holds the tires.")]
@@ -445,6 +473,14 @@ public class CarController : MonoBehaviour
     private Quaternion frontLeftBaseRotation;
     private Quaternion frontRightBaseRotation;
     private Quaternion steerHandleBaseRotation;
+    private bool started;
+    private bool upgradeBaseCaptured;
+    private float baseTopSpeed;
+    private float baseNitrousTop;
+    private float baseSteerSpeed;
+    private float baseSmoothing;
+    private float baseBrakeDecel;
+    private float baseNitrousCapacity;
     private float currentHandleAngle;
     private float handleVelocity;
     private float currentTilt;
@@ -504,7 +540,19 @@ public class CarController : MonoBehaviour
         bodyBaseRotation = carBody.localRotation;
 
         CaptureVisualBases();
+        started = true;
     }
+
+#if UNITY_EDITOR
+    private void OnValidate()
+    {
+        if (Application.isPlaying || upgradeConfig == null) return;
+
+        bool changed = upgradeConfig.Sync(topSpeedKmph, steerSpeed, brakeDecelerationKmph, nitrousCapacitySeconds,
+            topSpeedPerLevel, handlingPerLevel, brakingPerLevel, nitrousPerLevel);
+        if (changed) UnityEditor.EditorUtility.SetDirty(upgradeConfig);
+    }
+#endif
 
     public void BindVehicle(Transform vehicle)
     {
@@ -528,6 +576,39 @@ public class CarController : MonoBehaviour
         else Debug.LogWarning($"CarController: '{steerHandleName}' not found under '{vehicle.name}'.", this);
 
         CaptureVisualBases();
+        ApplyUpgrades(vehicle.name);
+    }
+
+    public void ApplyUpgrades(string vehicleName)
+    {
+        if (!upgradeBaseCaptured)
+        {
+            baseTopSpeed = topSpeedKmph;
+            baseNitrousTop = nitrousTopSpeedKmph;
+            baseSteerSpeed = steerSpeed;
+            baseSmoothing = smoothing;
+            baseBrakeDecel = brakeDecelerationKmph;
+            baseNitrousCapacity = nitrousCapacitySeconds;
+            upgradeBaseCaptured = true;
+        }
+
+        float topMul = 1f + VehicleUpgrades.GetLevel(vehicleName, UpgradeStat.TopSpeed) * topSpeedPerLevel * 0.01f;
+        float handleMul = 1f + VehicleUpgrades.GetLevel(vehicleName, UpgradeStat.Handling) * handlingPerLevel * 0.01f;
+        float brakeMul = 1f + VehicleUpgrades.GetLevel(vehicleName, UpgradeStat.Braking) * brakingPerLevel * 0.01f;
+        float nitroMul = 1f + VehicleUpgrades.GetLevel(vehicleName, UpgradeStat.Nitrous) * nitrousPerLevel * 0.01f;
+
+        topSpeedKmph = baseTopSpeed * topMul;
+        nitrousTopSpeedKmph = baseNitrousTop * topMul;
+        steerSpeed = baseSteerSpeed * handleMul;
+        smoothing = baseSmoothing / handleMul;
+        brakeDecelerationKmph = baseBrakeDecel * brakeMul;
+        nitrousCapacitySeconds = baseNitrousCapacity * nitroMul;
+
+        if (!started) return;
+
+        BuildEngineTables();
+        SetGearForSpeed(currentSpeedKmph);
+        nitrousRemaining = nitrousCapacitySeconds;
     }
 
     private void CaptureVisualBases()

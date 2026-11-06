@@ -11,6 +11,15 @@ public class MainMenuUIManager : MonoBehaviour
 {
     public static string SelectedVehicleName { get; private set; }
 
+    public event Action<string> VehicleChanged;
+
+    public Transform VehicleParent => vehicleParentObject != null ? vehicleParentObject.transform : null;
+
+    public string CurrentVehicleName =>
+        vehicles != null && currentVehicleIndex >= 0 && currentVehicleIndex < vehicles.Count
+            ? vehicles[currentVehicleIndex].vehicleName
+            : null;
+
     public static void ClearSelectedVehicleName()
     {
         SelectedVehicleName = null;
@@ -108,10 +117,8 @@ public class MainMenuUIManager : MonoBehaviour
     private float DeltaTime =>
         useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
 
-    // Stores each vehicle's original rotation.
     private readonly Dictionary<Transform, Quaternion> vehicleInitialRotations = new();
 
-    // Stores the rotation applied through mouse dragging.
     private readonly Dictionary<Transform, float> vehicleRotationAngles = new();
 
     private bool isDraggingVehicle;
@@ -120,7 +127,7 @@ public class MainMenuUIManager : MonoBehaviour
     private void Awake()
     {
         SelectedVehicleName = null;
-        
+
         playButton.onClick.AddListener(Play);
         exitButton.onClick.AddListener(Exit);
 
@@ -176,10 +183,8 @@ public class MainMenuUIManager : MonoBehaviour
             return;
         }
 
-        // Start dragging.
         if (Input.GetMouseButtonDown(0))
         {
-            // Block only actual interactive UI controls.
             if (IsPointerOverInteractiveUI())
                 return;
 
@@ -187,7 +192,6 @@ public class MainMenuUIManager : MonoBehaviour
             lastMouseX = Input.mousePosition.x;
         }
 
-        // Stop dragging.
         if (Input.GetMouseButtonUp(0))
         {
             isDraggingVehicle = false;
@@ -517,12 +521,10 @@ public class MainMenuUIManager : MonoBehaviour
 
         vehicleParentObject.SetActive(true);
 
-        // Enable every showroom vehicle and capture its original rotation.
         foreach (Transform child in vehicleParentObject.transform)
         {
             child.gameObject.SetActive(true);
 
-            // Capture the original rotation only once.
             if (!vehicleInitialRotations.ContainsKey(child))
             {
                 vehicleInitialRotations.Add(child, child.localRotation);
@@ -642,6 +644,8 @@ public class MainMenuUIManager : MonoBehaviour
         );
 
         selectVehicleButton.interactable = true;
+
+        VehicleChanged?.Invoke(vehicles[currentVehicleIndex].vehicleName);
     }
 
 
@@ -718,8 +722,6 @@ public class MainMenuUIManager : MonoBehaviour
 
         foreach (RaycastResult result in results)
         {
-            // Ignore decorative images and text.
-            // Only block dragging over interactive controls.
             if (result.gameObject.GetComponentInParent<Selectable>() != null)
                 return true;
         }
