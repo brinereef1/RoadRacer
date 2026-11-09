@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>Triangle grid for one mesh (built once, shared by every ground instance using that mesh).</summary>
 public class GroundMeshData
 {
     private Vector3[] verts;
@@ -107,7 +106,6 @@ public class GroundMeshData
     }
 }
 
-/// <summary>One ground renderer instance: a mesh grid plus the transform it currently sits at.</summary>
 public class GroundMeshPart
 {
     public Renderer renderer;

@@ -47,6 +47,16 @@ public class CameraFollow : MonoBehaviour
     [Tooltip("Lock the forward (Z) follow exactly to the car so framing doesn't drift, while X/Y stay smooth.")]
     [SerializeField] private bool lockForwardZ = true;
 
+    [TabGroup("Camera", "Follow")]
+    [Tooltip("Extra world-space offset added to the Follow camera position. Change it live in Play mode to test framing. " +
+             "X = left/right, Y = up/down, Z = forward/back (+Z moves the camera ahead of the car, -Z pulls it back).")]
+    [SerializeField] private Vector3 followExtraOffset = Vector3.zero;
+
+    [TabGroup("Camera", "Follow")]
+    [Tooltip("Extra rotation added to the Follow camera's authored angle (pitch, yaw, roll).")]
+    [SuffixLabel("deg")]
+    [SerializeField] private Vector3 followExtraEuler = Vector3.zero;
+
     [TabGroup("Camera", "Speed Distance")]
     [Tooltip("Vary the chase distance with the car's speed.")]
     [SerializeField] private bool dynamicDistance = true;
@@ -101,6 +111,75 @@ public class CameraFollow : MonoBehaviour
     [SuffixLabel("deg")]
     [SerializeField] private Vector3 insideEuler = new Vector3(3f, 0f, 0f);
 
+    [TabGroup("Camera", "Shift Kick")]
+    [Tooltip("Give the camera a small spring kick on every gear shift.")]
+    [SerializeField] private bool enableShiftKick = true;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Overall strength of the kick. 1 = default, 0 = none.")]
+    [Range(0f, 3f)]
+    [SerializeField] private float shiftKickStrength = 1f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Camera pitch at the peak of the kick (degrees).")]
+    [SuffixLabel("deg")]
+    [SerializeField] private float shiftKickPitch = 1.6f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Field of view change at the peak of the kick (degrees).")]
+    [SuffixLabel("deg")]
+    [SerializeField] private float shiftKickFov = 5f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Distance the camera is pushed back (upshift) or lunges forward (downshift) at the peak.")]
+    [SuffixLabel("m")]
+    [SerializeField] private float shiftKickDistance = 0.55f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Small sideways roll jolt on each shift. The direction alternates every shift so it feels organic.")]
+    [SuffixLabel("deg")]
+    [SerializeField] private float shiftKickRoll = 0.6f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Low gears kick harder than high gears. 1 = every gear kicks the same, 1.5 = 1st gear kicks 50% harder than the last.")]
+    [Range(1f, 3f)]
+    [SerializeField] private float lowGearKickBoost = 1.5f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Spring stiffness. Higher = snappier kick.")]
+    [MinValue(1)]
+    [SerializeField] private float shiftKickStiffness = 120f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Spring damping. Higher = settles faster with less wobble.")]
+    [MinValue(0)]
+    [SerializeField] private float shiftKickDamping = 14f;
+
+    [TabGroup("Camera", "Speed FOV")]
+    [Tooltip("Widen the field of view as the car goes faster, for a stronger sense of speed.")]
+    [SerializeField] private bool enableSpeedFov = true;
+
+    [TabGroup("Camera", "Speed FOV")]
+    [ShowIf("enableSpeedFov")]
+    [Tooltip("Extra field of view at nitrous top speed (degrees). Scales from 0 at base speed.")]
+    [SuffixLabel("deg")]
+    [SerializeField] private float speedFovAdd = 10f;
+
+    [TabGroup("Camera", "Speed FOV")]
+    [ShowIf("enableSpeedFov")]
+    [Tooltip("Smoothing time of the speed FOV. Higher = lazier.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
+    [SerializeField] private float speedFovSmoothing = 0.35f;
+
     [TabGroup("Camera", "Roll")]
     [Tooltip("Enable rolling the camera on Z based on the car body's lean.")]
     [SerializeField] private bool enableCameraRoll = true;
@@ -119,6 +198,18 @@ public class CameraFollow : MonoBehaviour
     private float followDirZ;
     private float currentDistanceZ;
     private float distanceVelocity;
+    private Camera cam;
+    private float baseFov;
+    private float kick;
+    private float kickVelocity;
+    private Vector3 appliedKickPos;
+    private Quaternion appliedKickRot = Quaternion.identity;
+
+    private float speedFov;
+    private float speedFovVelocity;
+    private float rollSign = 1f;
+
+    private const float KickImpulse = 18f;
 
     void Start()
     {
@@ -138,6 +229,75 @@ public class CameraFollow : MonoBehaviour
 
         followDirZ = followOffset.z >= 0f ? 1f : -1f;
         currentDistanceZ = Mathf.Abs(followOffset.z);
+
+        cam = GetComponent<Camera>();
+        if (cam != null) baseFov = cam.fieldOfView;
+
+        if (car != null) car.GearShifted += OnGearShifted;
+    }
+
+    void OnDestroy()
+    {
+        if (car != null) car.GearShifted -= OnGearShifted;
+    }
+
+    void OnDisable()
+    {
+        RemoveKick();
+        kick = 0f;
+        kickVelocity = 0f;
+        speedFov = 0f;
+        speedFovVelocity = 0f;
+        if (cam != null && baseFov > 0f) cam.fieldOfView = baseFov;
+    }
+
+    private void OnGearShifted(int from, int to)
+    {
+        if (!enableShiftKick) return;
+
+        // Low gears kick harder than high gears.
+        float gearT = car != null && car.GearCount > 2 ? Mathf.Clamp01((Mathf.Min(from, to) - 1f) / (car.GearCount - 2f)) : 0f;
+        float gearScale = Mathf.Lerp(lowGearKickBoost, 1f, gearT);
+
+        kickVelocity += (to > from ? 1f : -1f) * KickImpulse * shiftKickStrength * gearScale;
+        rollSign = -rollSign;
+    }
+
+    private void RemoveKick()
+    {
+        transform.position -= appliedKickPos;
+        transform.rotation = transform.rotation * Quaternion.Inverse(appliedKickRot);
+        appliedKickPos = Vector3.zero;
+        appliedKickRot = Quaternion.identity;
+    }
+
+    private void ApplyKick()
+    {
+        float dt = Time.deltaTime;
+        kickVelocity += (-shiftKickStiffness * kick - shiftKickDamping * kickVelocity) * dt;
+        kick += kickVelocity * dt;
+
+        if (Mathf.Abs(kick) < 0.0001f && Mathf.Abs(kickVelocity) < 0.0001f)
+        {
+            kick = 0f;
+            kickVelocity = 0f;
+        }
+
+        appliedKickPos = -transform.forward * (kick * shiftKickDistance);
+        appliedKickRot = Quaternion.Euler(-kick * shiftKickPitch, 0f, kick * shiftKickRoll * rollSign);
+
+        transform.position += appliedKickPos;
+        transform.rotation = transform.rotation * appliedKickRot;
+
+        if (cam != null)
+        {
+            float speedTarget = 0f;
+            if (enableSpeedFov && car != null)
+                speedTarget = speedFovAdd * Mathf.Clamp01(Mathf.InverseLerp(car.BaseSpeedKmph, car.NitrousTopSpeedKmph, car.CurrentSpeedKmph));
+
+            speedFov = Mathf.SmoothDamp(speedFov, speedTarget, ref speedFovVelocity, speedFovSmoothing);
+            cam.fieldOfView = baseFov + speedFov + kick * shiftKickFov;
+        }
     }
 
     void Update()
@@ -150,6 +310,8 @@ public class CameraFollow : MonoBehaviour
 
     void LateUpdate()
     {
+        RemoveKick();
+
         GetDesiredTransform(out Vector3 desiredPos, out Quaternion desiredRot);
 
         if (view != CamView.Follow)
@@ -172,6 +334,8 @@ public class CameraFollow : MonoBehaviour
             transform.position = desiredPos;
             transform.rotation = desiredRot;
         }
+
+        ApplyKick();
     }
 
     private void GetDesiredTransform(out Vector3 pos, out Quaternion rot)
@@ -212,8 +376,8 @@ public class CameraFollow : MonoBehaviour
                 if (!followX) desired.x = staticPosition.x;
                 if (!followY) desired.y = staticPosition.y;
                 if (!followZ) desired.z = staticPosition.z;
-                pos = desired;
-                rot = staticRotation;
+                pos = desired + followExtraOffset;
+                rot = staticRotation * Quaternion.Euler(followExtraEuler);
                 break;
         }
 

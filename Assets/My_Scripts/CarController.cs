@@ -1,5 +1,6 @@
 using Sirenix.OdinInspector;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class CarController : MonoBehaviour
 {
@@ -96,13 +97,13 @@ public class CarController : MonoBehaviour
     [SerializeField] private float redlineRpm = 7000f;
 
     [TabGroup("Car", "Engine")]
-    [Tooltip("RPM threshold to trigger an upshift.")]
+    [Tooltip("Only used to pick the starting gear when Start In First Gear is off (upper edge).")]
     [MinValue(0)]
     [SuffixLabel("rpm")]
     [SerializeField] private float shiftUpRpm = 6200f;
 
     [TabGroup("Car", "Engine")]
-    [Tooltip("RPM threshold to trigger a downshift.")]
+    [Tooltip("Not used for shifting. Gears only change with the shift keys.")]
     [MinValue(0)]
     [SuffixLabel("rpm")]
     [SerializeField] private float shiftDownRpm = 3000f;
@@ -117,21 +118,83 @@ public class CarController : MonoBehaviour
     [Tooltip("Torque vs normalized RPM (0 = idle, 1 = redline).")]
     [SerializeField] private AnimationCurve torqueCurve;
 
+    [TabGroup("Car", "Engine")]
+    [Tooltip("Smoothing time of the displayed RPM. RPM falls on upshifts and rises on downshifts instead of jumping.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
+    [SerializeField] private float rpmSmoothTime = 0.07f;
+
     [TabGroup("Car", "Gears")]
     [Tooltip("Number of forward gears.")]
     [MinValue(1)]
     [SerializeField] private int gearCount = 5;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("Ratio step between gears. Higher = wider spread (e.g. 1.4).")]
-    [MinValue(1.01f)]
-    [SerializeField] private float gearStep = 1.4f;
+    [Tooltip("Top speed of 1st gear as a fraction of the car's top speed (0.5 = 1st gear tops out at half of top speed). " +
+             "The other gears are spaced evenly (like a real gearbox) from this value up to the car's top speed, " +
+             "so the LAST gear is the one that reaches the max top speed. Never goes below base speed.")]
+    [Range(0.1f, 0.95f)]
+    [SerializeField] private float firstGearTopSpeedFraction = 0.5f;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("Brief torque cut during a shift (seconds). Speed stays continuous.")]
+    [Tooltip("Always start in 1st gear and climb through the gears. Turn off to pick the gear that fits the starting speed.")]
+    [SerializeField] private bool startInFirstGear = true;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Press once to shift up by one gear.")]
+    [SerializeField] private KeyCode shiftUpKey = KeyCode.T;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Press once to shift down by one gear.")]
+    [SerializeField] private KeyCode shiftDownKey = KeyCode.G;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Clutch time of a shift (seconds). No engine power is delivered during it.")]
     [MinValue(0)]
     [SuffixLabel("s")]
     [SerializeField] private float shiftDuration = 0.15f;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("A shift key pressed during a shift is remembered this long and applied when the shift ends.")]
+    [MinValue(0)]
+    [SuffixLabel("s")]
+    [SerializeField] private float shiftBufferTime = 0.3f;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Speed lost while the clutch is in during a shift (km/h per second).")]
+    [MinValue(0)]
+    [SuffixLabel("km/h/s")]
+    [SerializeField] private float shiftDragKmph = 8f;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Each gear stops accelerating at its own top speed (redline). This is what makes every gear raise your top speed. Turn off to let every gear reach top speed.")]
+    [SerializeField] private bool revLimiter = true;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Refuse a downshift that would push the engine past redline by more than the tolerance below.")]
+    [SerializeField] private bool blockOverRevDownshift = true;
+
+    [TabGroup("Car", "Gears")]
+    [ShowIf("blockOverRevDownshift")]
+    [Tooltip("1.05 allows a downshift to land 5% over redline.")]
+    [MinValue(1)]
+    [SerializeField] private float overRevTolerance = 1.05f;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Coasting deceleration multiplier in 1st gear. It falls to 1 in top gear.")]
+    [MinValue(1)]
+    [SerializeField] private float engineBrakeMultiplier = 1.5f;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Print gear changes, RPM and speed to the Console while testing.")]
+    [SerializeField] private bool logGearShifts = true;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Print a message when normal or nitrous top speed is reached.")]
+    [SerializeField] private bool logTopSpeedReached = true;
+
+    private bool loggedNormalTopSpeed;
+    private bool loggedNitrousTopSpeed;
 
     [TabGroup("Car", "Gears")]
     [Tooltip("Sudden X tilt (pitch) of the body kicked in on each gear shift (degrees).")]
@@ -183,23 +246,32 @@ public class CarController : MonoBehaviour
     [SuffixLabel("s/s")]
     [SerializeField] private float nitrousRefillRate = 0.5f;
 
+    [TabGroup("Car", "Nitrous")]
+    [Tooltip("UI Image that displays the remaining nitrous charge. Assign a Filled Image from the gameplay HUD.")]
+    [SerializeField] private Image nitrousFillImage;
+
     [TabGroup("Car", "Road")]
     [Tooltip("Provides the road width and center.")]
     [SerializeField] private RoadSpawner roadSpawner;
 
     private float roadCenterX;
     private const float KmphToUnits = 1000f / 3600f;
-    private float[] gearRatios;
+    private float[] gearCaps;
     private float[] gearPull;
-    private float rpmPerUnitSpeed;
     private float currentSpeedKmph;
     private int currentGear = 1;
     private float shiftTimer;
+    private int queuedShift;
+    private float queuedShiftTimer;
+    private float displayRpm;
+    private float rpmVelocity;
     private float currentPitch;
     private float currentAccelPitch;
     private bool isAccelerating;
     private float nitrousRemaining;
     private bool isBoosting;
+
+    public event System.Action<int, int> GearShifted;
 
     [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
@@ -211,7 +283,7 @@ public class CarController : MonoBehaviour
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     [SuffixLabel("rpm")]
-    public float CurrentRpm => SpeedToRpm();
+    public float CurrentRpm => displayRpm;
 
     [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
@@ -245,6 +317,9 @@ public class CarController : MonoBehaviour
     [ShowInInspector, ReadOnly]
     [ProgressBar(0, 1)]
     public float NitrousNormalized => nitrousCapacitySeconds > 0f ? nitrousRemaining / nitrousCapacitySeconds : 0f;
+
+    public int GearCount => gearCount;
+    public float CurrentGearTopSpeedKmph => gearCaps == null ? topSpeedKmph : GearLimitSpeed(currentGear);
 
     public float BaseSpeedKmph => baseSpeedKmph;
     public float TopSpeedKmph => topSpeedKmph;
@@ -532,8 +607,16 @@ public class CarController : MonoBehaviour
 
         currentSpeedKmph = baseSpeedKmph;
         nitrousRemaining = nitrousCapacitySeconds;
+
+        if (nitrousFillImage != null)
+        {
+            nitrousFillImage.type = Image.Type.Filled;
+            UpdateNitrousUI();
+        }
+
         BuildEngineTables();
         SetGearForSpeed(baseSpeedKmph);
+        displayRpm = SpeedToRpm();
 
         carBaseRotation = transform.localRotation;
         if (carBody == null) carBody = transform;
@@ -608,7 +691,9 @@ public class CarController : MonoBehaviour
 
         BuildEngineTables();
         SetGearForSpeed(currentSpeedKmph);
+        displayRpm = SpeedToRpm();
         nitrousRemaining = nitrousCapacitySeconds;
+        UpdateNitrousUI();
     }
 
     private void CaptureVisualBases()
@@ -644,6 +729,7 @@ public class CarController : MonoBehaviour
         if (crashed)
         {
             UpdateCrashStop();
+            UpdateNitrousUI();
             return;
         }
 
@@ -684,6 +770,7 @@ public class CarController : MonoBehaviour
         ApplyWheelSteer(input);
         ApplySteerHandle(steerTarget - pos.x);
 
+        UpdateNitrousUI();
         wasSteering = input != 0f;
     }
 
@@ -695,8 +782,6 @@ public class CarController : MonoBehaviour
     {
         if (crashed) return;
         currentSpeedKmph = Mathf.Max(Mathf.Min(currentSpeedKmph, minKmph), currentSpeedKmph - kmph);
-        shiftTimer = 0f;
-        TryDownshift();
     }
 
     public void BlockSide(float x, int awayDir)
@@ -716,8 +801,6 @@ public class CarController : MonoBehaviour
     {
         if (crashed) return;
         currentSpeedKmph *= factor;
-        shiftTimer = 0f;
-        TryDownshift();
     }
 
     public void Impact(float pitch, float roll, float yaw)
@@ -765,12 +848,15 @@ public class CarController : MonoBehaviour
     {
         crashed = true;
         crashDecelKmph = decelKmph;
+        shiftTimer = 0f;
+        queuedShift = 0;
         isBoosting = false;
         isAccelerating = false;
     }
 
     private void UpdateCrashStop()
     {
+        shiftTimer = Mathf.Max(0f, shiftTimer - Time.deltaTime);
         currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, 0f, crashDecelKmph * Time.deltaTime);
 
         Vector3 pos = transform.position;
@@ -781,7 +867,7 @@ public class CarController : MonoBehaviour
         ApplyCarOrientation(0f);
         ApplyWheelSteer(0f);
         ApplySteerHandle(0f);
-        TryDownshift();
+        UpdateRpm();
     }
 
     private void ApplyWheelSteer(float input)
@@ -836,88 +922,134 @@ public class CarController : MonoBehaviour
         return Input.GetKey(brakeKey) || Input.GetKey(altBrakeKey);
     }
 
+    private float GearLimitSpeed(int gear)
+    {
+        float cap = gearCaps[Mathf.Clamp(gear, 1, gearCount) - 1];
+        if (isBoosting) cap *= nitrousTopSpeedKmph / Mathf.Max(topSpeedKmph, 1f);
+        return cap;
+    }
+
+    private float EngineBrakeFactor()
+    {
+        float t = gearCount > 1 ? (currentGear - 1f) / (gearCount - 1f) : 1f;
+        return Mathf.Lerp(engineBrakeMultiplier, 1f, t);
+    }
+
     private float UpdateSpeed()
     {
         bool throttle = Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey);
         bool brake = IsBraking();
 
-        if (shiftTimer > 0f) shiftTimer -= Time.deltaTime;
-
+        shiftTimer = Mathf.Max(0f, shiftTimer - Time.deltaTime);
         UpdateNitrousCharge();
+        HandleManualGearInput();
 
         isAccelerating = false;
+        float gearLimit = revLimiter ? GearLimitSpeed(currentGear) : float.MaxValue;
 
         if (isBoosting)
         {
-            float accelKmph = maxAccelerationKmph * gearPull[currentGear - 1] + nitrousAccelerationKmph;
-            currentSpeedKmph += accelKmph * Time.deltaTime;
-            currentSpeedKmph = Mathf.Min(currentSpeedKmph, nitrousTopSpeedKmph);
             isAccelerating = true;
+            float limit = Mathf.Min(nitrousTopSpeedKmph, gearLimit);
 
-            if (TryUpshift())
+            if (currentSpeedKmph > limit)
             {
-                currentPitch = shiftTiltAngle;
-                shiftTimer = shiftDuration;
+                currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, limit, decelerationKmph * Time.deltaTime);
+            }
+            else if (shiftTimer <= 0f)
+            {
+                float accelKmph = maxAccelerationKmph * gearPull[currentGear - 1] + nitrousAccelerationKmph;
+                currentSpeedKmph = Mathf.Min(currentSpeedKmph + accelKmph * Time.deltaTime, limit);
             }
         }
         else if (brake)
         {
             if (currentSpeedKmph > minBrakeSpeedKmph)
                 currentSpeedKmph = Mathf.Max(minBrakeSpeedKmph, currentSpeedKmph - brakeDecelerationKmph * Time.deltaTime);
-            shiftTimer = 0f;
-            TryDownshift();
         }
         else if (throttle)
         {
             isAccelerating = true;
+            float limit = Mathf.Min(topSpeedKmph, gearLimit);
 
-            if (currentSpeedKmph > topSpeedKmph)
+            if (currentSpeedKmph > limit)
             {
-                currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, topSpeedKmph, decelerationKmph * Time.deltaTime);
+                currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, limit, decelerationKmph * Time.deltaTime);
             }
             else if (shiftTimer <= 0f)
             {
                 float torque = GetTorqueMultiplier();
                 float accelKmph = maxAccelerationKmph * torque * gearPull[currentGear - 1];
-                currentSpeedKmph += accelKmph * Time.deltaTime;
-                currentSpeedKmph = Mathf.Min(currentSpeedKmph, topSpeedKmph);
-            }
-
-            if (TryUpshift())
-            {
-                currentPitch = shiftTiltAngle;
-                shiftTimer = shiftDuration;
+                currentSpeedKmph = Mathf.Min(currentSpeedKmph + accelKmph * Time.deltaTime, limit);
             }
         }
         else
         {
-            float idleRate = currentSpeedKmph < baseSpeedKmph ? recoverAccelKmph : decelerationKmph;
+            float idleRate = currentSpeedKmph < baseSpeedKmph ? recoverAccelKmph : decelerationKmph * EngineBrakeFactor();
             currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, idleRate * Time.deltaTime);
-            shiftTimer = 0f;
-            TryDownshift();
         }
 
+        if (shiftTimer > 0f && !brake && currentSpeedKmph > baseSpeedKmph)
+            currentSpeedKmph = Mathf.Max(baseSpeedKmph, currentSpeedKmph - shiftDragKmph * Time.deltaTime);
+
+        CheckTopSpeedLogs();
+        UpdateRpm();
         return currentSpeedKmph * KmphToUnits;
+    }
+
+    private void CheckTopSpeedLogs()
+    {
+        if (!logTopSpeedReached) return;
+
+        if (currentSpeedKmph < topSpeedKmph - 1f)
+            loggedNormalTopSpeed = false;
+        if (currentSpeedKmph < nitrousTopSpeedKmph - 1f)
+            loggedNitrousTopSpeed = false;
+
+        if (!loggedNormalTopSpeed && currentSpeedKmph >= topSpeedKmph - 0.1f)
+        {
+            loggedNormalTopSpeed = true;
+            Debug.Log($"[CarController] NORMAL TOP SPEED reached | Speed: {currentSpeedKmph:F1} km/h | Limit: {topSpeedKmph:F1} km/h | Gear: {currentGear}/{gearCount} | RPM: {CurrentRpm:F0}", this);
+        }
+
+        if (isBoosting && !loggedNitrousTopSpeed && currentSpeedKmph >= nitrousTopSpeedKmph - 0.1f)
+        {
+            loggedNitrousTopSpeed = true;
+            Debug.Log($"[CarController] NITRO TOP SPEED reached | Speed: {currentSpeedKmph:F1} km/h | Limit: {nitrousTopSpeedKmph:F1} km/h | Gear: {currentGear}/{gearCount} | RPM: {CurrentRpm:F0}", this);
+        }
+    }
+
+    private void UpdateNitrousUI()
+    {
+        if (nitrousFillImage == null) return;
+
+        nitrousFillImage.fillAmount = NitrousNormalized;
     }
 
     private void UpdateNitrousCharge()
     {
-        if (Input.GetKey(nitrousKey) && !IsBraking() && nitrousRemaining > 0f)
+        bool nitrousHeld = Input.GetKey(nitrousKey);
+
+        isBoosting = nitrousHeld && !IsBraking() && nitrousRemaining > 0f;
+
+        if (isBoosting)
         {
-            isBoosting = true;
             nitrousRemaining = Mathf.Max(0f, nitrousRemaining - Time.deltaTime);
+            return;
         }
-        else
+
+        if (!nitrousHeld)
         {
-            isBoosting = false;
-            nitrousRemaining = Mathf.Min(nitrousCapacitySeconds, nitrousRemaining + nitrousRefillRate * Time.deltaTime);
+            nitrousRemaining = Mathf.Min(
+                nitrousCapacitySeconds,
+                nitrousRemaining + nitrousRefillRate * Time.deltaTime
+            );
         }
     }
 
     private void BuildEngineTables()
     {
         if (gearCount < 1) gearCount = 1;
-        if (gearStep < 1.01f) gearStep = 1.4f;
 
         if (torqueCurve == null || torqueCurve.length == 0)
         {
@@ -930,60 +1062,139 @@ public class CarController : MonoBehaviour
             );
         }
 
-        gearRatios = new float[gearCount];
+        // Each gear gets its own top speed. 1st gear is the lowest, the last gear reaches the car's top speed,
+        // and the gears in between are spaced by a constant ratio like a real gearbox.
+        float top = Mathf.Max(topSpeedKmph, 1f);
+        float first = Mathf.Clamp(top * firstGearTopSpeedFraction, Mathf.Min(baseSpeedKmph * 1.15f, top), top);
+
+        gearCaps = new float[gearCount];
         gearPull = new float[gearCount];
 
         for (int i = 0; i < gearCount; i++)
         {
-            gearRatios[i] = Mathf.Pow(gearStep, gearCount - 1 - i);
-            gearPull[i] = gearRatios[0] / gearRatios[i];
+            float t = gearCount > 1 ? i / (gearCount - 1f) : 1f;
+            gearCaps[i] = first * Mathf.Pow(top / first, t);
+            gearPull[i] = gearCaps[0] / gearCaps[i];
         }
 
-        rpmPerUnitSpeed = redlineRpm / Mathf.Max(topSpeedKmph, 1f);
+        currentGear = Mathf.Clamp(currentGear, 1, gearCount);
     }
 
     private void SetGearForSpeed(float speedKmph)
     {
-        int bestGear = 1;
-        for (int g = gearCount; g >= 1; g--)
+        if (startInFirstGear)
         {
-            float rpm = speedKmph * gearRatios[g - 1] * rpmPerUnitSpeed;
-            if (rpm >= idleRpm && rpm <= shiftUpRpm)
+            currentGear = 1;
+            return;
+        }
+
+        float shiftFraction = shiftUpRpm / Mathf.Max(redlineRpm, 1f);
+        for (int g = 1; g <= gearCount; g++)
+        {
+            if (speedKmph <= gearCaps[g - 1] * shiftFraction)
             {
-                bestGear = g;
-                break;
+                currentGear = g;
+                return;
             }
         }
-        currentGear = bestGear;
+        currentGear = gearCount;
     }
 
     private float SpeedToRpm()
     {
-        if (gearRatios == null || gearRatios.Length == 0) return idleRpm;
-        int index = Mathf.Clamp(currentGear - 1, 0, gearRatios.Length - 1);
-        float rpm = currentSpeedKmph * gearRatios[index] * rpmPerUnitSpeed;
+        if (gearCaps == null || gearCaps.Length == 0) return idleRpm;
+        float rpm = redlineRpm * currentSpeedKmph / Mathf.Max(GearLimitSpeed(currentGear), 1f);
         return Mathf.Clamp(rpm, idleRpm, redlineRpm);
+    }
+
+    private void UpdateRpm()
+    {
+        displayRpm = Mathf.SmoothDamp(displayRpm, SpeedToRpm(), ref rpmVelocity, rpmSmoothTime);
     }
 
     private float GetTorqueMultiplier()
     {
-        float rpmNorm = RpmNormalized;
-        return torqueCurve.Evaluate(rpmNorm);
+        return torqueCurve.Evaluate(Mathf.InverseLerp(idleRpm, redlineRpm, SpeedToRpm()));
     }
 
-    private bool TryUpshift()
+    private void StartGearShift(int previousGear, string shiftType)
     {
-        if (currentGear >= gearCount) return false;
-        if (SpeedToRpm() < shiftUpRpm) return false;
+        currentPitch = shiftTiltAngle;
+        shiftTimer = Mathf.Max(0f, shiftDuration);
 
+        if (logGearShifts)
+        {
+            Debug.Log(
+                $"[CarController] {shiftType} | Gear: {previousGear} -> {currentGear} | " +
+                $"Speed: {currentSpeedKmph:F1} km/h | RPM after shift: {SpeedToRpm():F0} | " +
+                $"Shift duration: {shiftDuration:F2}s | Nitro: {(isBoosting ? "ON" : "OFF")}",
+                this);
+        }
+
+        GearShifted?.Invoke(previousGear, currentGear);
+    }
+
+    private void HandleManualGearInput()
+    {
+        if (Input.GetKeyDown(shiftUpKey))
+        {
+            queuedShift = 1;
+            queuedShiftTimer = shiftBufferTime;
+        }
+        else if (Input.GetKeyDown(shiftDownKey))
+        {
+            queuedShift = -1;
+            queuedShiftTimer = shiftBufferTime;
+        }
+
+        if (queuedShift == 0) return;
+
+        queuedShiftTimer -= Time.deltaTime;
+        if (queuedShiftTimer < 0f)
+        {
+            queuedShift = 0;
+            return;
+        }
+
+        if (shiftTimer > 0f) return;
+
+        int direction = queuedShift;
+        queuedShift = 0;
+
+        if (direction > 0) ShiftUp("MANUAL UPSHIFT");
+        else ShiftDown("MANUAL DOWNSHIFT");
+    }
+
+    private void ShiftUp(string label)
+    {
+        if (currentGear >= gearCount) return;
+
+        int previousGear = currentGear;
         currentGear++;
-        return true;
+        StartGearShift(previousGear, label);
     }
 
-    private void TryDownshift()
+    private void ShiftDown(string label)
     {
-        while (currentGear > 1 && SpeedToRpm() < shiftDownRpm)
-            currentGear--;
+        if (currentGear <= 1) return;
+
+        int targetGear = currentGear - 1;
+
+        if (blockOverRevDownshift && currentSpeedKmph > GearLimitSpeed(targetGear) * overRevTolerance)
+        {
+            if (logGearShifts)
+            {
+                Debug.Log(
+                    $"[CarController] DOWNSHIFT BLOCKED | Gear {currentGear} -> {targetGear} would over-rev | " +
+                    $"Speed: {currentSpeedKmph:F1} km/h | Max speed in gear {targetGear}: {GearLimitSpeed(targetGear):F1} km/h",
+                    this);
+            }
+            return;
+        }
+
+        int previousGear = currentGear;
+        currentGear = targetGear;
+        StartGearShift(previousGear, label);
     }
 
     private float SnapToSubdivision(float x)

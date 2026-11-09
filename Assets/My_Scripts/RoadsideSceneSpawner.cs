@@ -221,7 +221,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
     private readonly float[] gapEnd = { float.NegativeInfinity, float.NegativeInfinity };
     private readonly List<int>[] recent = { new List<int>(), new List<int>() };
     private float[][] lineNextZ;
-    private bool[][] lineRunOpen;   // true while the current run of a line is continuing
+    private bool[][] lineRunOpen;
     private float warnTimer;
 
     private bool initialized;
@@ -276,15 +276,15 @@ public class RoadsideSceneSpawner : MonoBehaviour
         if (target != null && job.startZ - target.position.z < panicDistance)
             deadline = float.MaxValue;
 
-        currentSegment = job.key; // Place() and Register() tag objects with this
+        currentSegment = job.key;
 
         if (job.stage == 0)
         {
             for (int s = 0; s < 2; s++)
                 cursor[s] = Mathf.Max(cursor[s], job.startZ);
 
-            FillLines(job.startZ, job.endZ);          // first, so fillers can avoid the poles
-            PlaceOnceLandmarks(job.startZ, job.endZ); // reserve the middle before the regular layout
+            FillLines(job.startZ, job.endZ);
+            PlaceOnceLandmarks(job.startZ, job.endZ);
             job.stage = 1;
         }
 
@@ -417,7 +417,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return best;
     }
 
-    // Distance from a point to the nearest other object (scenery or road prefab prop), capped.
     private float Clearance(float x, float z)
     {
         float d = RegistryDistance(x, z, treeClearanceScan);
@@ -449,7 +448,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
                 if (z > endZ) { cursor[side] = endZ; break; }
 
-                // Nothing roadside inside the bridge zone: jump past it.
                 if (roadSpawner != null &&
                     roadSpawner.OverlapsBridge(z - f.footprintZ * 0.5f - bridgeMargin,
                                                z + f.footprintZ * 0.5f + bridgeMargin,
@@ -461,7 +459,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
 
                 if (!TryPlaceFiller(f, side, z, endZ))
                 {
-                    // Blocked or no ground: nudge forward and try again.
                     cursor[side] += Mathf.Max(2f, f.footprintZ * 0.5f);
                     continue;
                 }
@@ -554,7 +551,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
                     float z = lineNextZ[i][side];
                     lineNextZ[i][side] += line.spacing;
 
-                    // Bridge zone: nothing spawns, and the run restarts after it.
                     if (roadSpawner != null &&
                         roadSpawner.OverlapsBridge(z - bridgeMargin, z + bridgeMargin, out _))
                     {
@@ -750,7 +746,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         }
     }
 
-    // One landmark per ground prefab, somewhere in the middle of it.
     private void PlaceOnceLandmarks(float startZ, float endZ)
     {
         for (int i = 0; i < landmarks.Count; i++)
@@ -859,8 +854,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return null;
     }
 
-    // Align ON : snap to the ground mesh, tilt to the slope, offset added on top.
-    // Align OFF: no snapping, offset is the world Y.
+    // When enabled, align to the ground slope; otherwise, use the configured world Y.
     private bool Spawn(GameObject prefab, float x, float z, float yaw,
                        float surfaceOffset, bool alignSlope, bool snapKids)
     {

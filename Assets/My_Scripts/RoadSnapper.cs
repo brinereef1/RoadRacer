@@ -5,9 +5,7 @@ using UnityEngine;
 using UnityEditor;
 #endif
 
-// Attach to the ROOT of the road prefab, then click "Snap Roads".
-// It keeps the pieces where they already are and only removes the small overlaps/gaps
-// between neighbouring "Road" pieces along the direction the road runs.
+// Attach to the road prefab root and click "Snap Roads" in the inspector.
 public class RoadSnapper : MonoBehaviour
 {
     public enum Axis { Auto, X, Y, Z }
@@ -35,7 +33,6 @@ public class RoadSnapper : MonoBehaviour
     {
         Transform rootT = transform;
 
-        // 1) collect "Road" children (top-most only, so a nested Road is never moved twice)
         var found = new List<Transform>();
         foreach (Transform t in rootT.GetComponentsInChildren<Transform>(true))
         {
@@ -52,10 +49,8 @@ public class RoadSnapper : MonoBehaviour
             return;
         }
 
-        // 2) bounds of each piece in the root's local space
         var bs = roads.Select(r => GetBounds(rootT, r)).ToArray();
 
-        // 3) pick the axis
         int a;
         if (lengthAxis == Axis.Auto)
         {
@@ -76,11 +71,9 @@ public class RoadSnapper : MonoBehaviour
                 Debug.Log($"  {roads[i].name}: min {bs[i].min} max {bs[i].max} size {bs[i].size}");
         }
 
-        // 4) remember original positions so they can be restored
         saved.Clear();
         foreach (var r in roads) saved.Add(new SavedPos { t = r, localPos = r.localPosition });
 
-        // 5) walk along the road in its current order
         int[] order = Enumerable.Range(0, roads.Count).OrderBy(i => bs[i].center[a]).ToArray();
 
 #if UNITY_EDITOR
@@ -92,7 +85,6 @@ public class RoadSnapper : MonoBehaviour
         {
             int i = order[k];
 
-            // find the previous piece in the SAME lane (overlapping on the cross axis) that ends furthest along
             int best = -1;
             float bestMax = float.NegativeInfinity;
             for (int m = 0; m < k; m++)
@@ -101,7 +93,7 @@ public class RoadSnapper : MonoBehaviour
                 if (!SameLane(bs[i], bs[j], cross)) continue;
                 if (bs[j].max[a] > bestMax) { bestMax = bs[j].max[a]; best = j; }
             }
-            if (best < 0) continue; // no neighbour in this lane, leave it alone
+            if (best < 0) continue;
 
             float delta = (bestMax + gap) - bs[i].min[a];
             float limit = bs[i].size[a] * maxFixFraction;

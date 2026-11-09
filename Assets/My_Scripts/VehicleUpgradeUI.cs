@@ -32,6 +32,7 @@ public class VehicleUpgradeUI : MonoBehaviour
     [Header("Buttons")]
     [SerializeField] private Button confirmButton;
     [SerializeField] private Button resetButton;
+    [SerializeField] private Button selectButton;
 
     [Header("Garage")]
     [SerializeField] private Button garageButton;
@@ -149,6 +150,9 @@ public class VehicleUpgradeUI : MonoBehaviour
 
         if (garageButtonText != null) garageButtonText.text = open ? closeGarageText : openGarageText;
 
+        // Disable vehicle selection as soon as the garage starts opening.
+        if (open && selectButton != null) selectButton.interactable = false;
+
         if (instant)
         {
             shift = open ? vehicleShiftX : 0f;
@@ -156,15 +160,23 @@ public class VehicleUpgradeUI : MonoBehaviour
             ApplyShift();
         }
 
-        if (garagePanel == null) return;
+        if (garagePanel == null)
+        {
+            if (selectButton != null && !open) selectButton.interactable = true;
+            return;
+        }
 
         if (fadeRoutine != null) StopCoroutine(fadeRoutine);
+
+        if (!open && garagePanel.alpha <= 0f && selectButton != null)
+            selectButton.interactable = true;
 
         if (instant || garageFadeTime <= 0f || !isActiveAndEnabled)
         {
             garagePanel.alpha = open ? 1f : 0f;
             garagePanel.interactable = open;
             garagePanel.blocksRaycasts = open;
+            if (selectButton != null) selectButton.interactable = !open;
             return;
         }
 
@@ -189,6 +201,7 @@ public class VehicleUpgradeUI : MonoBehaviour
 
         garagePanel.alpha = target;
         garagePanel.blocksRaycasts = open;
+        if (selectButton != null) selectButton.interactable = garagePanel.alpha <= 0f;
         fadeRoutine = null;
     }
 
