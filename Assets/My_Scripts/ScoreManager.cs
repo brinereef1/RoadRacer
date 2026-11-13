@@ -2,6 +2,15 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
+public enum ScoreCategory
+{
+    Speed,
+    Nitro,
+    ClosePass,
+    Distance,
+    Overtake
+}
+
 public class ScoreManager : MonoBehaviour
 {
     [System.Serializable]
@@ -21,6 +30,17 @@ public class ScoreManager : MonoBehaviour
     [SerializeField] private int throttlePoints = 1;
     [Min(0.05f)] [SerializeField] private float throttleInterval = 1f;
     [Min(1)] [SerializeField] private int nitrousMultiplier = 2;
+
+    [Header("Distance Score")]
+    [Tooltip("Every time the car travels this many meters it earns the distance points below.")]
+    [Min(1f)] [SerializeField] private float distanceInterval = 50f;
+    [SerializeField] private int distancePoints = 5;
+
+    [Header("Overtake Score")]
+    [Tooltip("Points for fully passing a traffic vehicle that was ahead of you.")]
+    [SerializeField] private int overtakePoints = 50;
+    [Tooltip("How far (meters) a vehicle must be ahead / behind the car's position to count as ahead / passed.")]
+    [Min(0f)] [SerializeField] private float overtakeMargin = 1f;
 
     [Header("Tagged Zones (BoxColliders under the car)")]
     [SerializeField] private string lowScoreTag = "LowScore";
@@ -58,9 +78,22 @@ public class ScoreManager : MonoBehaviour
     private readonly List<ScoreZone> allZones = new List<ScoreZone>();
     private readonly List<Pending> pending = new List<Pending>();
     private readonly HashSet<BoxCollider> done = new HashSet<BoxCollider>();
+    private readonly HashSet<BoxCollider> aheadOfCar = new HashSet<BoxCollider>();
+    private readonly int[] categoryPoints = new int[System.Enum.GetValues(typeof(ScoreCategory)).Length];
     private float throttleTimer;
+    private float lastCarZ;
+    private float distanceTravelled;
+    private float distanceAccumulator;
+    private bool distanceStarted;
 
     public int Score { get; private set; }
+    public float DistanceTravelled => distanceTravelled;
+
+    public int GetPoints(ScoreCategory category)
+    {
+        return categoryPoints[(int)category];
+    }
+
     public event System.Action<int> ScoreChanged;
 
     private void Start()
@@ -93,6 +126,12 @@ public class ScoreManager : MonoBehaviour
     {
         if (car == null || car.IsCrashed) return;
 
+        UpdateDistance();
+        UpdateThrottle();
+    }
+
+    private void UpdateThrottle()
+    {
         bool boosting = car.IsBoosting;
         if (!boosting && !car.IsThrottling) return;
 
@@ -100,7 +139,54 @@ public class ScoreManager : MonoBehaviour
         while (throttleTimer >= throttleInterval)
         {
             throttleTimer -= throttleInterval;
-            AddPoints(boosting ? throttlePoints * nitrousMultiplier : throttlePoints);
+
+            if (boosting) AddPoints(throttlePoints * nitrousMultiplier, ScoreCategory.Nitro);
+            else AddPoints(throttlePoints, ScoreCategory.Speed);
+        }
+    }
+
+    private void UpdateDistance()
+    {
+        float z = car.transform.position.z;
+        if (!distanceStarted)
+        {
+            distanceStarted = true;
+            lastCarZ = z;
+            return;
+        }
+
+        float dz = z - lastCarZ;
+        lastCarZ = z;
+        if (dz <= 0f) return;
+
+        distanceTravelled += dz;
+        distanceAccumulator += dz;
+
+        while (distanceAccumulator >= distanceInterval)
+        {
+            distanceAccumulator -= distanceInterval;
+            AddPoints(distancePoints, ScoreCategory.Distance);
+        }
+    }
+
+    // A traffic vehicle counts as overtaken once it was ahead of the car and is now behind it.
+    private void UpdateOvertakes()
+    {
+        if (aheadOfCar.Count > 0) aheadOfCar.RemoveWhere(Gone);
+
+        float carZ = car.transform.position.z;
+
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            BoxCollider b = boxes[i].box;
+            if (b == null) continue;
+
+            float z = b.transform.TransformPoint(b.center).z;
+
+            if (z > carZ + overtakeMargin)
+                aheadOfCar.Add(b);
+            else if (z < carZ - overtakeMargin && aheadOfCar.Remove(b))
+                AddPoints(overtakePoints, ScoreCategory.Overtake);
         }
     }
 
@@ -111,6 +197,7 @@ public class ScoreManager : MonoBehaviour
         traffic.GetTrafficBoxes(boxes);
         if (done.Count > 0) done.RemoveWhere(Gone);
         pending.RemoveAll(PendingGone);
+        UpdateOvertakes();
 
         for (int i = 0; i < allZones.Count; i++)
         {
@@ -153,14 +240,15 @@ public class ScoreManager : MonoBehaviour
             if (p.timer > 0f) continue;
 
             done.Add(p.box);
-            AddPoints(p.points);
+            AddPoints(p.points, ScoreCategory.ClosePass);
             SpawnPopup(p.points, p.anchor, p.local);
             pending.RemoveAt(i);
         }
     }
 
-    public void AddPoints(int points)
+    public void AddPoints(int points, ScoreCategory category = ScoreCategory.ClosePass)
     {
+        categoryPoints[(int)category] += points;
         Score += points;
         RefreshText();
         ScoreChanged?.Invoke(Score);

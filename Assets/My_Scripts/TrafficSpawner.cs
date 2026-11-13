@@ -68,6 +68,16 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private float maxTriggerDistance = 70f;
     [SerializeField] private float minTriggerDistance = 8f;
 
+    [Header("Lane Change Range (near the player only)")]
+    [Tooltip("When on, only traffic close to the player's car is allowed to start a lane change (including cut-ins). Cars further away just keep driving in their lane until the player gets near.")]
+    [SerializeField] private bool onlyNearPlayerChangeLanes = true;
+    [Tooltip("Cars up to this many meters AHEAD of the player may change lanes. The larger of this and the seconds value below is used.")]
+    [Min(0f)] [SerializeField] private float laneChangeRangeAhead = 70f;
+    [Tooltip("Same range expressed as seconds of travel at the player's current speed, so the zone grows when the player is faster.")]
+    [Min(0f)] [SerializeField] private float laneChangeRangeAheadSeconds = 2.5f;
+    [Tooltip("Cars up to this many meters BEHIND the player may still change lanes (e.g. one the player is overtaking).")]
+    [Min(0f)] [SerializeField] private float laneChangeRangeBehind = 10f;
+
     [Header("Cut-In")]
     [SerializeField] private float minCutInDistance = 10f;
     [SerializeField] private float cutInMaxDistance = 60f;
@@ -273,6 +283,23 @@ public class TrafficSpawner : MonoBehaviour
         c.yieldMode = YieldMode.None;
     }
 
+    // The player continued after a crash: the car that was hit disappears and the (frozen) traffic moves on again
+    // from exactly where it stood.
+    public void OnPlayerResume(BoxCollider hit)
+    {
+        playerCrashed = false;
+        if (hit == null) return;
+
+        ActiveCar c = FindCar(hit.transform);
+        if (c == null) return;
+
+        c.go.SetActive(false);
+        GetPool(c.prefabIndex).Enqueue(c.go);
+        c.go = null;
+        freeStates.Push(c);
+        active.Remove(c);
+    }
+
     private ActiveCar FindCar(Transform t)
     {
         for (int i = 0; i < active.Count; i++)
@@ -311,6 +338,7 @@ public class TrafficSpawner : MonoBehaviour
         {
             ActiveCar c = active[i];
             if (c.go == null) continue;
+            if (playerCrashed && !c.crashed) continue; // frozen in place until the player resumes
             UpdateSpeed(c, dt);
             UpdateLaneChange(c, dt);
         }
@@ -319,6 +347,7 @@ public class TrafficSpawner : MonoBehaviour
         {
             ActiveCar c = active[i];
             if (c.go == null) continue;
+            if (playerCrashed && !c.crashed) continue; // frozen in place until the player resumes
             c.z += c.speed * dt;
             ApplyTransform(c);
         }
@@ -419,6 +448,7 @@ public class TrafficSpawner : MonoBehaviour
         }
 
         if (!laneChangesActive || c.yielding) return;
+        if (!IsNearPlayer(c)) return;
 
         if (c.aggressive)
         {
@@ -434,6 +464,15 @@ public class TrafficSpawner : MonoBehaviour
 
         if (TryStartLaneChange(c)) c.changesLeft--;
         else c.nextChangeTimer = 0.3f;
+    }
+
+    private bool IsNearPlayer(ActiveCar c)
+    {
+        if (!onlyNearPlayerChangeLanes) return true;
+
+        float dz = c.z - playerZ;
+        float ahead = Mathf.Max(laneChangeRangeAhead, playerSpeed * laneChangeRangeAheadSeconds);
+        return dz <= ahead && dz >= -laneChangeRangeBehind;
     }
 
     private bool TryStartCutIn(ActiveCar c)

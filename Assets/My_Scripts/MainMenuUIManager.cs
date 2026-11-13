@@ -38,9 +38,6 @@ public class MainMenuUIManager : MonoBehaviour
     {
         public string vehicleName;
 
-        [Tooltip("Target camera local X position for this vehicle.")]
-        public float cameraLocalX;
-
         [Tooltip("Preview vehicle rotation around the Y axis.")]
         public float previewRotationY;
     }
@@ -99,8 +96,25 @@ public class MainMenuUIManager : MonoBehaviour
     [SerializeField] private float themeSlideSpacing = 80f;
     [SerializeField] private float minimumThemeSlideDistance = 400f;
 
-    [Header("Vehicle Camera Animation")]
-    [SerializeField] private float cameraMoveDuration = 0.7f;
+    [Header("Vehicle Showroom Positions (local to the vehicle parent)")]
+    [Tooltip("Where the vehicle being shown sits.")]
+    [SerializeField] private Vector3 showroomPosition = new Vector3(0f, 1f, 0f);
+
+    [Tooltip("Distance between vehicle slots along X. Vehicles before the current one wait at -spacing, -2x spacing...; vehicles after it wait at +spacing, +2x spacing...")]
+    [SerializeField] private float vehicleSpacing = 20f;
+
+    [Tooltip("Time (seconds) for vehicles to slide to their new positions when pressing next / previous.")]
+    [SerializeField] private float vehicleSlideDuration = 0.7f;
+
+    [Header("Garage Camera")]
+    [Tooltip("Camera local X while the garage is closed.")]
+    [SerializeField] private float cameraDefaultX = 0f;
+
+    [Tooltip("Camera local X while the garage is open.")]
+    [SerializeField] private float cameraGarageX = -3f;
+
+    [Tooltip("Smoothing time (seconds) of the camera move when the garage opens or closes.")]
+    [Min(0.01f)] [SerializeField] private float cameraGarageSmoothTime = 0.25f;
 
     [Header("Animation Settings")]
     [SerializeField] private bool useUnscaledTime = true;
@@ -120,6 +134,11 @@ public class MainMenuUIManager : MonoBehaviour
     private readonly Dictionary<Transform, Quaternion> vehicleInitialRotations = new();
 
     private readonly Dictionary<Transform, float> vehicleRotationAngles = new();
+
+    private readonly List<Transform> vehicleTransforms = new();
+    private bool cameraControlActive;
+    private bool garageOpen;
+    private float cameraVelocity;
 
     private bool isDraggingVehicle;
     private float lastMouseX;
@@ -173,6 +192,8 @@ public class MainMenuUIManager : MonoBehaviour
 
     private void Update()
     {
+        UpdateGarageCamera();
+
         if (!vehicleSelectionPanel.gameObject.activeInHierarchy ||
             !vehicleSelectionPanel.interactable ||
             isTransitioning ||
@@ -532,12 +553,77 @@ public class MainMenuUIManager : MonoBehaviour
             }
         }
 
+        vehicleTransforms.Clear();
+        for (int i = 0; i < vehicles.Count; i++)
+        {
+            Transform t = vehicleParentObject.transform.Find(vehicles[i].vehicleName);
+            if (t == null)
+                Debug.LogError($"Vehicle '{vehicles[i].vehicleName}' was not found under '{vehicleParentObjectName}'!");
+            vehicleTransforms.Add(t);
+        }
+
+        PlaceVehiclesInstantly();
         UpdateVehicleUI();
 
-        Vector3 cameraPosition = vehicleSelectionCamera.localPosition;
-        cameraPosition.x = vehicles[currentVehicleIndex].cameraLocalX;
+        cameraControlActive = true;
+        garageOpen = false;
+        cameraVelocity = 0f;
 
+        Vector3 cameraPosition = vehicleSelectionCamera.localPosition;
+        cameraPosition.x = cameraDefaultX;
         vehicleSelectionCamera.localPosition = cameraPosition;
+    }
+
+    private Vector3 SlotPosition(int vehicleIndex, int shownIndex)
+    {
+        return showroomPosition + Vector3.right * (vehicleSpacing * (vehicleIndex - shownIndex));
+    }
+
+    private void PlaceVehiclesInstantly()
+    {
+        for (int i = 0; i < vehicleTransforms.Count; i++)
+        {
+            if (vehicleTransforms[i] != null)
+                vehicleTransforms[i].localPosition = SlotPosition(i, currentVehicleIndex);
+        }
+    }
+
+    /// <summary>
+    /// Called by the garage UI. Slides the showroom camera to the garage X (open) or the default X (closed).
+    /// </summary>
+    public void SetGarageView(bool open, bool instant)
+    {
+        garageOpen = open;
+
+        if (!instant || !cameraControlActive || vehicleSelectionCamera == null)
+            return;
+
+        Vector3 p = vehicleSelectionCamera.localPosition;
+        p.x = open ? cameraGarageX : cameraDefaultX;
+        vehicleSelectionCamera.localPosition = p;
+        cameraVelocity = 0f;
+    }
+
+    private void UpdateGarageCamera()
+    {
+        if (!cameraControlActive || vehicleSelectionCamera == null)
+            return;
+
+        float target = garageOpen ? cameraGarageX : cameraDefaultX;
+        Vector3 p = vehicleSelectionCamera.localPosition;
+
+        if (Mathf.Approximately(p.x, target) && cameraVelocity == 0f)
+            return;
+
+        p.x = Mathf.SmoothDamp(p.x, target, ref cameraVelocity, cameraGarageSmoothTime, Mathf.Infinity, DeltaTime);
+
+        if (Mathf.Abs(p.x - target) < 0.0005f && Mathf.Abs(cameraVelocity) < 0.001f)
+        {
+            p.x = target;
+            cameraVelocity = 0f;
+        }
+
+        vehicleSelectionCamera.localPosition = p;
     }
 
 
@@ -579,48 +665,49 @@ public class MainMenuUIManager : MonoBehaviour
 
         UpdateVehicleUI();
 
-        yield return MoveCameraToVehicle(
-            vehicles[currentVehicleIndex].cameraLocalX
-        );
+        yield return SlideVehiclesToSlots();
 
         isSliding = false;
     }
 
 
-    private IEnumerator MoveCameraToVehicle(float targetX)
+    // The shown vehicle slides to the showroom position while the old one slides out to the side.
+    // Every other vehicle shifts by one slot too, so the line of vehicles moves as one.
+    private IEnumerator SlideVehiclesToSlots()
     {
-        Vector3 startPosition = vehicleSelectionCamera.localPosition;
+        int count = vehicleTransforms.Count;
+        Vector3[] start = new Vector3[count];
+        Vector3[] target = new Vector3[count];
 
-        Vector3 targetPosition = startPosition;
-
-        targetPosition.x = targetX;
+        for (int i = 0; i < count; i++)
+        {
+            if (vehicleTransforms[i] == null) continue;
+            start[i] = vehicleTransforms[i].localPosition;
+            target[i] = SlotPosition(i, currentVehicleIndex);
+        }
 
         float elapsed = 0f;
 
-        if (cameraMoveDuration <= 0f)
-        {
-            vehicleSelectionCamera.localPosition = targetPosition;
-            yield break;
-        }
-
-        while (elapsed < cameraMoveDuration)
+        while (vehicleSlideDuration > 0f && elapsed < vehicleSlideDuration)
         {
             elapsed += DeltaTime;
 
-            float t = Mathf.Clamp01(elapsed / cameraMoveDuration);
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / vehicleSlideDuration));
 
-            t = Mathf.SmoothStep(0f, 1f, t);
-
-            vehicleSelectionCamera.localPosition = Vector3.Lerp(
-                startPosition,
-                targetPosition,
-                t
-            );
+            for (int i = 0; i < count; i++)
+            {
+                if (vehicleTransforms[i] != null)
+                    vehicleTransforms[i].localPosition = Vector3.Lerp(start[i], target[i], t);
+            }
 
             yield return null;
         }
 
-        vehicleSelectionCamera.localPosition = targetPosition;
+        for (int i = 0; i < count; i++)
+        {
+            if (vehicleTransforms[i] != null)
+                vehicleTransforms[i].localPosition = target[i];
+        }
     }
 
     private void UpdateVehicleUI()

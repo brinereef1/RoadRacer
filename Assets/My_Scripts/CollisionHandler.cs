@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 [DefaultExecutionOrder(-100)]
 public class CollisionHandler : MonoBehaviour
@@ -48,24 +47,32 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private float shakeFrequency = 18f;
     [SerializeField] private float traumaDecay = 0.45f;
     [Range(0f, 0.6f)] [SerializeField] private float slideRumble = 0.3f;
+    [Tooltip("The game over panel appears once the crash camera has slowed to this fraction of its starting speed.")]    
+    [Min(0.01f)] [SerializeField] private float cameraToStaticTime = 0.7f;
     [Range(0.02f, 0.6f)] [SerializeField] private float fadeStartSpeedFraction = 0.2f;
     [SerializeField] private float maxCinematicTime = 8f;
 
-    [Header("Fade")]
-    [SerializeField] private float fadeOutTime = 0.7f;
-    [SerializeField] private float blackHoldTime = 0.2f;
-    [SerializeField] private float fadeInTime = 0.7f;
+    [Header("Resume After Crash")]
+    [Tooltip("How many times the car blinks after resuming.")]
+    [Min(1)] [SerializeField] private int blinkCount = 4;
+    [Tooltip("Seconds the car stays hidden / shown in each blink.")]
+    [Min(0.02f)] [SerializeField] private float blinkInterval = 0.15f;
+    [Tooltip("Extra seconds of immunity after the blinking ends.")]
+    [Min(0f)] [SerializeField] private float extraImmunityTime = 0.5f;
+    [Tooltip("Seconds the camera takes to glide back behind the car.")]
+    [Min(0.01f)] [SerializeField] private float cameraReturnTime = 0.8f;
+
+    [Header("Game Over")]
+    [Tooltip("Panel shown after a crash. Auto-found if empty (even when inactive).")]
+    [SerializeField] private GameOverUI gameOverUI;
 
     public struct Rect2
     {
         public float cx, cz, hx, hz;
     }
 
-    private static bool fadeInOnLoad;
-
     private readonly List<TrafficSpawner.TrafficBox> boxes = new List<TrafficSpawner.TrafficBox>();
     private Transform camTf;
-    private CanvasGroup overlay;
     private bool crashed;
     private bool cinematic;
     private float lastRearContact = -10f;
@@ -78,12 +85,13 @@ public class CollisionHandler : MonoBehaviour
     private float shakeTime;
     private float cinematicTimer;
     private float startSpeedKmph;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics()
-    {
-        fadeInOnLoad = false;
-    }
+    private BoxCollider crashedInto;
+    private float immuneUntil;
+    private bool movingToStatic;
+    private float transitionT;
+    private Vector3 transitionFromPos;
+    private Quaternion transitionFromRot;
+    private float pushSpeed;
 
     private void Start()
     {
@@ -95,18 +103,12 @@ public class CollisionHandler : MonoBehaviour
         if (cameraFollow != null) camTf = cameraFollow.transform;
         else if (Camera.main != null) camTf = Camera.main.transform;
 
-        if (fadeInOnLoad)
-        {
-            fadeInOnLoad = false;
-            EnsureOverlay();
-            overlay.alpha = 1f;
-            StartCoroutine(Fade(1f, 0f, fadeInTime));
-        }
+        if (gameOverUI == null) gameOverUI = FindAnyObjectByType<GameOverUI>(FindObjectsInactive.Include);
     }
 
     private void LateUpdate()
     {
-        if (car != null && playerBox != null && traffic != null)
+        if (car != null && playerBox != null && traffic != null && Time.time >= immuneUntil)
         {
             traffic.GetTrafficBoxes(boxes);
             for (int i = 0; i < boxes.Count; i++) Resolve(boxes[i]);
@@ -202,6 +204,7 @@ public class CollisionHandler : MonoBehaviour
     private void BeginCrash(BoxCollider hit)
     {
         crashed = true;
+        crashedInto = hit;
         startSpeedKmph = Mathf.Max(1f, car.CurrentSpeedKmph);
 
         float speed = car.CurrentSpeedKmph / 3.6f;
@@ -211,22 +214,97 @@ public class CollisionHandler : MonoBehaviour
         if (camTf != null)
         {
             if (cameraFollow != null) cameraFollow.enabled = false;
+            car.SetCockpitView(false); // the crash camera watches the car from outside
 
-            basePos = camTf.position;
-            baseRot = camTf.rotation;
-            camVelocity = Vector3.forward * speed;
+            pushSpeed = speed;
+            camVelocity = Vector3.zero;
             camVelocityRef = Vector3.zero;
-            trauma = 1f;
+            trauma = 0f;
             cinematic = true;
+
+            if (cameraFollow != null && !cameraFollow.IsStaticView)
+            {
+                // Not in the static view: glide there first, the push starts when the camera arrives.
+                movingToStatic = true;
+                transitionT = 0f;
+                transitionFromPos = camTf.position;
+                transitionFromRot = camTf.rotation;
+            }
+            else
+            {
+                BeginPush(camTf.position, camTf.rotation);
+            }
         }
 
         cinematicTimer = 0f;
-        StartCoroutine(RestartRoutine());
+        StartCoroutine(GameOverRoutine());
+    }
+
+    /// <summary>
+    /// Continue after a crash: the car that was hit disappears, the player blinks and is immune for a moment,
+    /// and the run goes on from the same place, distance and points.
+    /// </summary>
+    public void ResumeAfterCrash()
+    {
+        if (!crashed) return;
+
+        StopAllCoroutines();
+
+        crashed = false;
+        cinematic = false;
+        movingToStatic = false;
+        trauma = 0f;
+        lastRearContact = -10f;
+        nextSideImpact = 0f;
+
+        if (traffic != null) traffic.OnPlayerResume(crashedInto);
+        crashedInto = null;
+
+        car.ResumeAfterCrash();
+        car.Blink(blinkCount, blinkInterval);
+        immuneUntil = Time.time + blinkCount * 2f * blinkInterval + extraImmunityTime;
+
+        if (cameraFollow != null)
+        {
+            cameraFollow.enabled = true;
+            cameraFollow.BeginReturn(cameraReturnTime);
+        }
+    }
+
+    // The push and slow down effect: the camera keeps travelling forward at the speed of the crash, then slows to a stop
+    // while shaking.
+    private void BeginPush(Vector3 pos, Quaternion rot)
+    {
+        basePos = pos;
+        baseRot = rot;
+        camVelocity = Vector3.forward * pushSpeed;
+        camVelocityRef = Vector3.zero;
+        trauma = 1f;
+        cinematicTimer = 0f;
     }
 
     private void UpdateCinematic()
     {
         float dt = Time.deltaTime;
+
+        if (movingToStatic)
+        {
+            transitionT += dt / cameraToStaticTime;
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(transitionT));
+
+            cameraFollow.GetStaticPose(out Vector3 staticPos, out Quaternion staticRot);
+            camTf.SetPositionAndRotation(
+                Vector3.Lerp(transitionFromPos, staticPos, k),
+                Quaternion.Slerp(transitionFromRot, staticRot, k));
+
+            if (transitionT >= 1f)
+            {
+                movingToStatic = false;
+                BeginPush(staticPos, staticRot);
+            }
+            return;
+        }
+
         cinematicTimer += dt;
 
         if (cinematicTimer > cameraHoldTime)
@@ -249,58 +327,24 @@ public class CollisionHandler : MonoBehaviour
         return Mathf.PerlinNoise(seed, shakeTime) * 2f - 1f;
     }
 
-    private IEnumerator RestartRoutine()
+    private IEnumerator GameOverRoutine()
     {
+        // Wait for the camera to reach the static view, the push effect starts after that.
+        while (movingToStatic) yield return null;
+
         float startSpeed = Mathf.Max(0.01f, camVelocity.z);
 
         while (cinematicTimer < maxCinematicTime && camVelocity.z > startSpeed * fadeStartSpeedFraction)
             yield return null;
 
-        yield return Fade(0f, 1f, fadeOutTime);
-        yield return new WaitForSeconds(blackHoldTime);
-
-        fadeInOnLoad = true;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-    }
-
-    private IEnumerator Fade(float from, float to, float duration)
-    {
-        EnsureOverlay();
-
-        float t = 0f;
-        while (t < duration)
+        if (gameOverUI != null)
         {
-            t += Time.deltaTime;
-            overlay.alpha = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / duration));
-            yield return null;
+            gameOverUI.Show();
         }
-        overlay.alpha = to;
-    }
-
-    private void EnsureOverlay()
-    {
-        if (overlay != null) return;
-
-        GameObject root = new GameObject("CrashFade");
-        Canvas canvas = root.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 999;
-
-        overlay = root.AddComponent<CanvasGroup>();
-        overlay.alpha = 0f;
-        overlay.blocksRaycasts = false;
-        overlay.interactable = false;
-
-        GameObject black = new GameObject("Black");
-        black.transform.SetParent(root.transform, false);
-        Image image = black.AddComponent<Image>();
-        image.color = Color.black;
-        image.raycastTarget = false;
-
-        RectTransform rt = image.rectTransform;
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        else
+        {
+            Debug.LogWarning("CollisionHandler: no GameOverUI found, restarting the scene.", this);
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
     }
 }

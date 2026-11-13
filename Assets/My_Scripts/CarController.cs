@@ -1,3 +1,4 @@
+using System.Collections;
 using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.UI;
@@ -348,10 +349,31 @@ public class CarController : MonoBehaviour
     [SerializeField] private float steerSpeed = 8f;
 
     [TabGroup("Car", "Steering")]
-    [Tooltip("Smoothing time toward the target position. 0 = instant, higher = floatier.")]
+    [Tooltip("Realistic: the car is pushed sideways by a limited, smoothly changing force, like tyres gripping the road. " +
+             "A lane change builds up gradually, glides across and settles without a hard stop. " +
+             "Off: the old instant, floaty slide using Smoothing.")]
+    [SerializeField] private bool realisticLateralMotion = true;
+
+    [TabGroup("Car", "Steering")]
+    [Tooltip("Old slide: smoothing time toward the target position. 0 = instant, higher = floatier. Also used when Realistic Lateral Motion is off.")]
     [MinValue(0)]
     [SuffixLabel("s")]
     [SerializeField] private float smoothing = 0.08f;
+
+    [TabGroup("Car", "Steering")]
+    [ShowIf("realisticLateralMotion")]
+    [Tooltip("How softly the sideways motion builds up and dies away. The car is pulled toward its lane in two smooth stages of this length, " +
+             "so a lane change eases in, glides across and eases out with no sudden jumps in speed and no overshoot. " +
+             "Higher = softer and slower, lower = snappier. Handling upgrades make it snappier.")]
+    [MinValue(0.01f)]
+    [SuffixLabel("s")]
+    [SerializeField] private float lateralSmoothTime = 0.1f;
+
+    [TabGroup("Car", "Steering")]
+    [ShowIf("realisticLateralMotion")]
+    [Tooltip("The fastest sideways speed, as a multiple of Steer Speed. Gives a snap to a lane some headroom.")]
+    [MinValue(1)]
+    [SerializeField] private float lateralSpeedHeadroom = 1.4f;
 
     [TabGroup("Car", "Steering")]
     [Tooltip("Hold longer than this (seconds) and releasing snaps to the lane center instead of the nearest subdivision.")]
@@ -372,43 +394,42 @@ public class CarController : MonoBehaviour
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Body Lean")]
-    [Tooltip("Maximum Z tilt angle (degrees) reached after holding the turn long enough.")]
+    [Tooltip("Maximum body roll (degrees). The roll itself comes from how hard the car is actually being pushed sideways.")]
     [SuffixLabel("deg")]
     [SerializeField] private float maxTiltAngle = 10f;
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Body Lean")]
-    [Tooltip("How fast the lean builds up while holding (degrees per second).")]
+    [Tooltip("Degrees of body roll per 1 m/s^2 of sideways acceleration. Higher = leans harder in a lane change. " +
+             "The body rolls out of the turn first, then the other way when the car straightens up, like a real car.")]
     [MinValue(0)]
-    [SuffixLabel("deg/s")]
-    [SerializeField] private float tiltInSpeed = 25f;
+    [SerializeField] private float rollPerLateralAccel = 0.3f;
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Body Lean")]
-    [Tooltip("How fast the body returns to level after releasing (degrees per second).")]
-    [MinValue(0)]
-    [SuffixLabel("deg/s")]
-    [SerializeField] private float tiltOutSpeed = 40f;
+    [Tooltip("How quickly the body springs to its roll angle (cycles per second). Low = soft, heavy suspension. High = stiff.")]
+    [Range(0.5f, 5f)]
+    [SuffixLabel("Hz")]
+    [SerializeField] private float rollFrequency = 1.6f;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Body Lean")]
+    [Tooltip("Suspension damping. 1 = no bounce. Around 0.5 gives a small natural overshoot and settle.")]
+    [Range(0.2f, 1.5f)]
+    [SerializeField] private float rollDamping = 0.55f;
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Steer Yaw")]
-    [Tooltip("Slight Y rotation (degrees) of the whole car toward the steer direction.")]
+    [Tooltip("Largest heading angle (degrees) the car points toward while moving sideways. The car points along its path of travel, so this is bigger at low speed.")]
     [SuffixLabel("deg")]
-    [SerializeField] private float maxYawAngle = 5f;
+    [SerializeField] private float maxYawAngle = 10f;
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Steer Yaw")]
-    [Tooltip("How fast the yaw builds up while holding (degrees per second).")]
-    [MinValue(0)]
-    [SuffixLabel("deg/s")]
-    [SerializeField] private float yawInSpeed = 15f;
-
-    [TabGroup("Car", "Visuals")]
-    [BoxGroup("Car/Visuals/Steer Yaw")]
-    [Tooltip("How fast the yaw returns to center after releasing (degrees per second).")]
-    [MinValue(0)]
-    [SuffixLabel("deg/s")]
-    [SerializeField] private float yawOutSpeed = 25f;
+    [Tooltip("Time the heading takes to catch up with the direction of travel. Higher = heavier, slower to turn in and straighten out.")]
+    [MinValue(0.01f)]
+    [SuffixLabel("s")]
+    [SerializeField] private float headingSmoothTime = 0.18f;
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Front Wheels")]
@@ -422,13 +443,20 @@ public class CarController : MonoBehaviour
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Front Wheels")]
-    [Tooltip("Maximum front wheel steer angle (degrees).")]
+    [Tooltip("Maximum front wheel steer angle (degrees). The wheels turn into the lane change, then counter-steer to straighten the car.")]
     [SuffixLabel("deg")]
     [SerializeField] private float maxWheelSteerAngle = 25f;
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Front Wheels")]
-    [Tooltip("How fast the front wheels turn to the steered angle (degrees per second).")]
+    [Tooltip("Degrees of front wheel steer per 1 m/s^2 of sideways acceleration. The wheels turn in while the car starts to move sideways, " +
+             "return to center while it glides, and turn the other way to straighten it up. Less at high speed.")]
+    [MinValue(0)]
+    [SerializeField] private float wheelSteerPerLateralAccel = 0.8f;
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Front Wheels")]
+    [Tooltip("How fast the front wheels can turn (degrees per second).")]
     [MinValue(0)]
     [SuffixLabel("deg/s")]
     [SerializeField] private float wheelSteerSpeed = 120f;
@@ -463,28 +491,33 @@ public class CarController : MonoBehaviour
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Vehicle Parts")]
-    [Tooltip("Child of the selected vehicle that holds the tires.")]
+    [Tooltip("Object that holds the tires. It is inside the body model of the selected vehicle.")]
     [SerializeField] private string tirePartsName = "TIREPARTS";
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Vehicle Parts")]
-    [Tooltip("Name of the front-left tire under the tire parts.")]
+    [Tooltip("Name of the front-left tire, searched inside the tire parts.")]
     [SerializeField] private string frontLeftTireName = "TIRE1";
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Vehicle Parts")]
-    [Tooltip("Name of the front-right tire under the tire parts.")]
+    [Tooltip("Name of the front-right tire, searched inside the tire parts.")]
     [SerializeField] private string frontRightTireName = "TIRE2";
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Vehicle Parts")]
-    [Tooltip("Child of the selected vehicle that holds the steering parts.")]
+    [Tooltip("Object that holds the steering parts. It is inside the Cockpit of the selected vehicle.")]
     [SerializeField] private string steeringPartsName = "STEERINGPARTS";
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Vehicle Parts")]
-    [Tooltip("Name of the steering handle under the steering parts.")]
+    [Tooltip("Name of the steering handle, searched inside the steering parts.")]
     [SerializeField] private string steerHandleName = "STEERINGPART";
+
+    [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Cockpit")]
+    [Tooltip("Name of the child of the selected vehicle that holds the cockpit. In the Inside camera view only this child is shown, in every other view it is hidden and the other (body) child is shown.")]
+    [SerializeField] private string cockpitChildName = "Cockpit";
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Steer Handle")]
@@ -493,17 +526,10 @@ public class CarController : MonoBehaviour
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Steer Handle")]
-    [Tooltip("Handle angle at full lock (degrees).")]
+    [Tooltip("Handle angle when the front wheels are at full steer angle (degrees). The handle follows the wheels.")]
     [Range(0f, 180f)]
     [SuffixLabel("deg")]
     [SerializeField] private float maxHandleAngle = 60f;
-
-    [TabGroup("Car", "Visuals")]
-    [BoxGroup("Car/Visuals/Steer Handle")]
-    [Tooltip("Sideways distance still left to cover that gives full lock. Smaller moves turn the handle proportionally less.")]
-    [MinValue(0.1f)]
-    [SuffixLabel("m")]
-    [SerializeField] private float handleFullLockOffset = 2f;
 
     [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Steer Handle")]
@@ -561,7 +587,17 @@ public class CarController : MonoBehaviour
     private float currentTilt;
     private float currentYaw;
     private float currentWheelSteer;
+    private float yawVelocity;
+    private float rollVelocity;
+    private float lateralMid;
+    private float lateralMidVelocity;
+    private float lastLateralVelocity;
+    private float filteredLateralAccel;
+    private float handlingMultiplier = 1f;
+    private bool cockpitView;
     private bool crashed;
+    private Transform boundVehicle;
+    private Coroutine blinkRoutine;
     private float crashDecelKmph;
     private int blockDir;
     private float blockTimer;
@@ -604,6 +640,7 @@ public class CarController : MonoBehaviour
         }
 
         steerTarget = Mathf.Clamp(transform.position.x, minX, maxX);
+        lateralMid = transform.position.x;
 
         currentSpeedKmph = baseSpeedKmph;
         nitrousRemaining = nitrousCapacitySeconds;
@@ -637,10 +674,122 @@ public class CarController : MonoBehaviour
     }
 #endif
 
+    /// <summary>Brings the car back to life after a crash, at the same place, so the run can continue.</summary>
+    public void ResumeAfterCrash()
+    {
+        crashed = false;
+        crashDecelKmph = 0f;
+
+        currentSpeedKmph = Mathf.Max(currentSpeedKmph, baseSpeedKmph);
+        SetGearForSpeed(currentSpeedKmph);
+        displayRpm = SpeedToRpm();
+        rpmVelocity = 0f;
+
+        shiftTimer = 0f;
+        queuedShift = 0;
+        blockTimer = 0f;
+        steerLockTimer = 0f;
+        blockDir = 0;
+        currentVelocity = 0f;
+        lateralMidVelocity = 0f;
+        lastLateralVelocity = 0f;
+        filteredLateralAccel = 0f;
+        wasSteering = false;
+        pressDuration = 0f;
+        steerTarget = SnapToSubdivision(transform.position.x);
+        lateralMid = steerTarget;
+    }
+
+    /// <summary>Makes the selected vehicle blink (disabled / enabled) the given number of times.</summary>
+    public void Blink(int blinks, float interval)
+    {
+        if (blinkRoutine != null)
+        {
+            StopCoroutine(blinkRoutine);
+            if (boundVehicle != null) boundVehicle.gameObject.SetActive(true);
+        }
+        blinkRoutine = StartCoroutine(BlinkRoutine(blinks, interval));
+    }
+
+    private IEnumerator BlinkRoutine(int blinks, float interval)
+    {
+        // The selected vehicle is a child of this car, so it can be switched off while this script keeps running.
+        bool canSwitchVehicle = boundVehicle != null && boundVehicle != transform && !transform.IsChildOf(boundVehicle);
+
+        if (canSwitchVehicle)
+        {
+            GameObject vehicleObject = boundVehicle.gameObject;
+
+            for (int b = 0; b < blinks; b++)
+            {
+                vehicleObject.SetActive(false);
+                yield return new WaitForSeconds(interval);
+                vehicleObject.SetActive(true);
+                yield return new WaitForSeconds(interval);
+            }
+
+            vehicleObject.SetActive(true);
+        }
+        else
+        {
+            // No separate vehicle object to switch (testing a scene directly): blink the renderers instead.
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            bool[] wasOn = new bool[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++) wasOn[i] = renderers[i].enabled;
+
+            for (int b = 0; b < blinks; b++)
+            {
+                SetRenderers(renderers, wasOn, false);
+                yield return new WaitForSeconds(interval);
+                SetRenderers(renderers, wasOn, true);
+                yield return new WaitForSeconds(interval);
+            }
+        }
+
+        blinkRoutine = null;
+    }
+
+    private static void SetRenderers(Renderer[] renderers, bool[] wasOn, bool visible)
+    {
+        for (int i = 0; i < renderers.Length; i++)
+            if (renderers[i] != null && wasOn[i]) renderers[i].enabled = visible;
+    }
+
+    public bool CockpitView => cockpitView;
+
+    /// <summary>
+    /// Inside camera view: shows the Cockpit child of the selected vehicle and hides its body.
+    /// Any other view: hides the cockpit and shows the body.
+    /// </summary>
+    public void SetCockpitView(bool inside)
+    {
+        cockpitView = inside;
+        ApplyCockpitState();
+    }
+
+    private void ApplyCockpitState()
+    {
+        if (boundVehicle == null) return;
+
+        for (int i = 0; i < boundVehicle.childCount; i++)
+        {
+            Transform child = boundVehicle.GetChild(i);
+
+            if (string.Equals(child.name, cockpitChildName, System.StringComparison.OrdinalIgnoreCase))
+                child.gameObject.SetActive(cockpitView);
+            else if (child.GetComponentInChildren<Renderer>(true) != null)
+                child.gameObject.SetActive(!cockpitView);
+        }
+    }
+
     public void BindVehicle(Transform vehicle)
     {
         if (vehicle == null) return;
 
+        boundVehicle = vehicle;
+
+        // The tires are inside the body model and the steering handle is inside the cockpit. Both are found even
+        // while their model is switched off.
         Transform tires = FindDeep(vehicle, tirePartsName);
         Transform tireRoot = tires != null ? tires : vehicle;
         Transform left = FindDeep(tireRoot, frontLeftTireName);
@@ -659,6 +808,7 @@ public class CarController : MonoBehaviour
         else Debug.LogWarning($"CarController: '{steerHandleName}' not found under '{vehicle.name}'.", this);
 
         CaptureVisualBases();
+        ApplyCockpitState();
         ApplyUpgrades(vehicle.name);
     }
 
@@ -684,6 +834,7 @@ public class CarController : MonoBehaviour
         nitrousTopSpeedKmph = baseNitrousTop * topMul;
         steerSpeed = baseSteerSpeed * handleMul;
         smoothing = baseSmoothing / handleMul;
+        handlingMultiplier = handleMul;
         brakeDecelerationKmph = baseBrakeDecel * brakeMul;
         nitrousCapacitySeconds = baseNitrousCapacity * nitroMul;
 
@@ -712,13 +863,15 @@ public class CarController : MonoBehaviour
         return null;
     }
 
-    private void ApplySteerHandle(float offset)
+    private void ApplySteerHandle()
     {
-        if (steerHandle == null) return;
+        // The handle lives in the cockpit, which is only shown in the Inside camera view.
+        if (steerHandle == null || !cockpitView) return;
 
+        float wheelFraction = Mathf.Approximately(maxWheelSteerAngle, 0f) ? 0f : currentWheelSteer / maxWheelSteerAngle;
         float target = manualHandle
             ? manualHandleAngle
-            : Mathf.Clamp(offset / Mathf.Max(0.01f, handleFullLockOffset), -1f, 1f) * maxHandleAngle * (invertHandle ? -1f : 1f);
+            : Mathf.Clamp(wheelFraction, -1f, 1f) * maxHandleAngle * (invertHandle ? -1f : 1f);
 
         currentHandleAngle = Mathf.SmoothDampAngle(currentHandleAngle, target, ref handleVelocity, handleSmoothTime);
         steerHandle.localRotation = steerHandleBaseRotation * Quaternion.AngleAxis(currentHandleAngle, handleAxis);
@@ -726,6 +879,9 @@ public class CarController : MonoBehaviour
 
     void Update()
     {
+        // Paused: ignore key presses (gear shifts etc.) so nothing queues up while the game is frozen.
+        if (Time.timeScale <= 0f) return;
+
         if (crashed)
         {
             UpdateCrashStop();
@@ -757,18 +913,11 @@ public class CarController : MonoBehaviour
         float forwardSpeed = UpdateSpeed();
 
         Vector3 pos = transform.position;
-        pos.x = Mathf.SmoothDamp(pos.x, steerTarget, ref currentVelocity, smoothing);
+        pos.x = StepLateral(pos.x);
         pos.z += forwardSpeed * Time.deltaTime;
         transform.position = pos;
 
-        float steerInput = input;
-        if ((input < 0f && steerTarget <= minX) || (input > 0f && steerTarget >= maxX))
-        {
-            steerInput = 0f;
-        }
-        ApplyCarOrientation(steerInput);
-        ApplyWheelSteer(input);
-        ApplySteerHandle(steerTarget - pos.x);
+        UpdateSteerVisuals(currentVelocity);
 
         UpdateNitrousUI();
         wasSteering = input != 0f;
@@ -792,9 +941,13 @@ public class CarController : MonoBehaviour
         transform.position = p;
 
         currentVelocity = 0f;
+        lateralMid = steerTarget;
+        lateralMidVelocity = 0f;
         blockDir = awayDir;
         blockTimer = 0.25f;
         steerTarget = awayDir > 0 ? Mathf.Max(steerTarget, x) : Mathf.Min(steerTarget, x);
+        lateralMid = steerTarget;
+        lateralMidVelocity = 0f;
     }
 
     public void ScaleSpeed(float factor)
@@ -817,6 +970,8 @@ public class CarController : MonoBehaviour
         steerLockTimer = lockTime;
         steerTarget = FreeLaneCenter(transform.position.x);
         currentVelocity = awayDir * shoveSpeed;
+        lateralMid = transform.position.x; // glides from where it is, the shove carries it sideways
+        lateralMidVelocity = 0f;
         Impact(0f, awayDir * roll, awayDir * yaw);
     }
 
@@ -860,34 +1015,88 @@ public class CarController : MonoBehaviour
         currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, 0f, crashDecelKmph * Time.deltaTime);
 
         Vector3 pos = transform.position;
-        pos.x = Mathf.SmoothDamp(pos.x, steerTarget, ref currentVelocity, smoothing);
+        pos.x = StepLateral(pos.x);
         pos.z += currentSpeedKmph * KmphToUnits * Time.deltaTime;
         transform.position = pos;
 
-        ApplyCarOrientation(0f);
-        ApplyWheelSteer(0f);
-        ApplySteerHandle(0f);
+        UpdateSteerVisuals(currentVelocity);
         UpdateRpm();
     }
 
-    private void ApplyWheelSteer(float input)
+    // Moves the car sideways toward steerTarget like a real car. The target is smoothed in two stages (the second stage
+    // limits the sideways speed), which makes the sideways acceleration build up and fade gradually: a lane change eases in,
+    // glides across and eases out, without sudden jumps in speed or overshoot.
+    // currentVelocity is the sideways speed in world units per second.
+    private float StepLateral(float x)
     {
-        currentWheelSteer = Mathf.MoveTowards(currentWheelSteer, input * maxWheelSteerAngle, wheelSteerSpeed * Time.deltaTime);
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        if (dt <= 0f) return x;
+
+        if (!realisticLateralMotion)
+            return Mathf.SmoothDamp(x, steerTarget, ref currentVelocity, smoothing);
+
+        float stageTime = Mathf.Max(0.01f, lateralSmoothTime / handlingMultiplier);
+        float maxSideSpeed = steerSpeed * lateralSpeedHeadroom;
+
+        lateralMid = Mathf.SmoothDamp(lateralMid, steerTarget, ref lateralMidVelocity, stageTime, Mathf.Infinity, dt);
+        x = Mathf.SmoothDamp(x, lateralMid, ref currentVelocity, stageTime, maxSideSpeed, dt);
+
+        // Arrived: remove the last tiny drift.
+        if (Mathf.Abs(steerTarget - x) < 0.001f && Mathf.Abs(currentVelocity) < 0.02f)
+        {
+            x = steerTarget;
+            lateralMid = steerTarget;
+            currentVelocity = 0f;
+            lateralMidVelocity = 0f;
+        }
+
+        return x;
+    }
+
+    // Body roll, heading and front wheel angle all come from how the car is really moving sideways
+    // (lateralVelocity, world units/s), not from whether a key is held. That way the visuals keep
+    // working while the car slides into the lane center after the key is released.
+    private void UpdateSteerVisuals(float lateralVelocity)
+    {
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        if (dt <= 0f) return;
+
+        // Heading: the car points along its path of travel (sideways speed vs forward speed).
+        float forwardSpeed = Mathf.Max(currentSpeedKmph * KmphToUnits, 8f);
+        float targetHeading = Mathf.Clamp(Mathf.Atan2(lateralVelocity, forwardSpeed) * Mathf.Rad2Deg, -maxYawAngle, maxYawAngle);
+        currentYaw = Mathf.SmoothDamp(currentYaw, targetHeading, ref yawVelocity, headingSmoothTime, Mathf.Infinity, dt);
+
+        // Sideways acceleration (how hard the tyres are pushing the car sideways), measured from the real motion.
+        float rawAccel = (lateralVelocity - lastLateralVelocity) / dt;
+        lastLateralVelocity = lateralVelocity;
+        filteredLateralAccel = Mathf.Lerp(filteredLateralAccel, rawAccel, 1f - Mathf.Exp(-dt / 0.05f));
+
+        // Body roll: a damped spring chasing the roll that this acceleration causes. It builds up gradually, tops out
+        // softly (no hard clamp) and swings the other way when the car straightens up.
+        float maxRoll = Mathf.Max(maxTiltAngle, 0.01f);
+        float rollTarget = maxRoll * (float)System.Math.Tanh(filteredLateralAccel * rollPerLateralAccel / maxRoll);
+        float omega = 2f * Mathf.PI * rollFrequency;
+        rollVelocity += (omega * omega * (rollTarget - currentTilt) - 2f * rollDamping * omega * rollVelocity) * dt;
+        currentTilt += rollVelocity * dt;
+        currentTilt = Mathf.Clamp(currentTilt, -maxTiltAngle * 1.3f, maxTiltAngle * 1.3f);
+
+        // Front wheels: they turn in while the car is being pushed sideways, sit near center while it glides at a
+        // steady heading, and turn the other way to straighten it up. At high speed the same push needs less angle.
+        float speedFactor = Mathf.Lerp(1f, 0.5f, Mathf.InverseLerp(0f, Mathf.Max(topSpeedKmph, 1f), currentSpeedKmph));
+        float wheelTarget = Mathf.Clamp(filteredLateralAccel * wheelSteerPerLateralAccel * speedFactor, -maxWheelSteerAngle, maxWheelSteerAngle);
+        currentWheelSteer = Mathf.MoveTowards(currentWheelSteer, wheelTarget, wheelSteerSpeed * dt);
 
         if (frontLeftWheel != null)
             frontLeftWheel.localRotation = frontLeftBaseRotation * Quaternion.Euler(0f, currentWheelSteer, 0f);
         if (frontRightWheel != null)
             frontRightWheel.localRotation = frontRightBaseRotation * Quaternion.Euler(0f, currentWheelSteer, 0f);
+
+        ApplyCarOrientation();
+        ApplySteerHandle();
     }
 
-    private void ApplyCarOrientation(float input)
+    private void ApplyCarOrientation()
     {
-        float tiltSpeed = (input != 0f) ? tiltInSpeed : tiltOutSpeed;
-        currentTilt = Mathf.MoveTowards(currentTilt, input * maxTiltAngle, tiltSpeed * Time.deltaTime);
-
-        float yawSpeed = (input != 0f) ? yawInSpeed : yawOutSpeed;
-        currentYaw = Mathf.MoveTowards(currentYaw, input * maxYawAngle, yawSpeed * Time.deltaTime);
-
         currentPitch = Mathf.MoveTowards(currentPitch, 0f, shiftTiltRecoverSpeed * Time.deltaTime);
 
         float targetAccelPitch = isAccelerating ? accelTiltAngle : 0f;

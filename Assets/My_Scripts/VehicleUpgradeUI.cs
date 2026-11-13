@@ -41,8 +41,6 @@ public class VehicleUpgradeUI : MonoBehaviour
     [SerializeField] private string openGarageText = "Open Garage";
     [SerializeField] private string closeGarageText = "Close Garage";
     [Min(0f)] [SerializeField] private float garageFadeTime = 0.25f;
-    [SerializeField] private float vehicleShiftX = 3f;
-    [Min(0.01f)] [SerializeField] private float vehicleShiftSmoothTime = 0.25f;
 
     [Header("Rules")]
     [Min(1)] [SerializeField] private int maxLevel = 5;
@@ -55,21 +53,15 @@ public class VehicleUpgradeUI : MonoBehaviour
     [SerializeField] private string coinsFormat = "Coins: {0}";
     [SerializeField] private TMP_Text totalCostText;
     [SerializeField] private string totalCostFormat = "Cost: {0}";
-    [SerializeField] private bool useTestCoins = true;
-    [SerializeField] private int testCoins = 1000;
 
     [Header("Text")]
     [SerializeField] private Color pendingColor = new Color(1f, 0.85f, 0.2f);
 
-    private readonly Dictionary<Transform, Vector3> vehicleBases = new Dictionary<Transform, Vector3>();
     private string vehicle;
     private int[] saved;
     private int[] pending;
     private Color[] normalColors;
     private bool garageOpen;
-    private float shift;
-    private float shiftVelocity;
-    private float appliedShift;
     private Coroutine fadeRoutine;
 
     private void Awake()
@@ -90,8 +82,6 @@ public class VehicleUpgradeUI : MonoBehaviour
         if (confirmButton != null) confirmButton.onClick.AddListener(Confirm);
         if (resetButton != null) resetButton.onClick.AddListener(ResetAll);
         if (garageButton != null) garageButton.onClick.AddListener(ToggleGarage);
-
-        if (useTestCoins) CoinWallet.Set(testCoins);
     }
 
     private void OnEnable()
@@ -124,20 +114,6 @@ public class VehicleUpgradeUI : MonoBehaviour
             if (slots[i].upgradeButton != null) slots[i].upgradeButton.onClick.RemoveAllListeners();
     }
 
-    private void Update()
-    {
-        float target = garageOpen ? vehicleShiftX : 0f;
-        if (Mathf.Approximately(shift, target) && shiftVelocity == 0f) return;
-
-        shift = Mathf.SmoothDamp(shift, target, ref shiftVelocity, vehicleShiftSmoothTime, Mathf.Infinity, Time.unscaledDeltaTime);
-        if (Mathf.Abs(shift - target) < 0.0005f && Mathf.Abs(shiftVelocity) < 0.001f)
-        {
-            shift = target;
-            shiftVelocity = 0f;
-        }
-        ApplyShift();
-    }
-
     private void ToggleGarage()
     {
         SetGarage(!garageOpen, false);
@@ -146,19 +122,12 @@ public class VehicleUpgradeUI : MonoBehaviour
     private void SetGarage(bool open, bool instant)
     {
         garageOpen = open;
-        if (open) CaptureVehicleBases();
+        if (menu != null) menu.SetGarageView(open, instant);
 
         if (garageButtonText != null) garageButtonText.text = open ? closeGarageText : openGarageText;
 
         // Disable vehicle selection as soon as the garage starts opening.
         if (open && selectButton != null) selectButton.interactable = false;
-
-        if (instant)
-        {
-            shift = open ? vehicleShiftX : 0f;
-            shiftVelocity = 0f;
-            ApplyShift();
-        }
 
         if (garagePanel == null)
         {
@@ -203,26 +172,6 @@ public class VehicleUpgradeUI : MonoBehaviour
         garagePanel.blocksRaycasts = open;
         if (selectButton != null) selectButton.interactable = garagePanel.alpha <= 0f;
         fadeRoutine = null;
-    }
-
-    private void CaptureVehicleBases()
-    {
-        if (menu == null || menu.VehicleParent == null) return;
-
-        foreach (Transform child in menu.VehicleParent)
-            if (!vehicleBases.ContainsKey(child))
-                vehicleBases.Add(child, child.localPosition - Vector3.right * appliedShift);
-    }
-
-    private void ApplyShift()
-    {
-        appliedShift = shift;
-
-        if (menu == null || menu.VehicleParent == null) return;
-
-        foreach (Transform child in menu.VehicleParent)
-            if (vehicleBases.TryGetValue(child, out Vector3 basePos))
-                child.localPosition = basePos + Vector3.right * shift;
     }
 
     private void OnCoinsChanged(int coins)

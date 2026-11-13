@@ -209,7 +209,11 @@ public class CameraFollow : MonoBehaviour
     private float speedFovVelocity;
     private float rollSign = 1f;
 
+    private float returnTimer;
+    private float returnDuration = 1f;
+
     private const float KickImpulse = 18f;
+    private const float ReturnExtraSmoothing = 0.6f;
 
     void Start()
     {
@@ -236,6 +240,15 @@ public class CameraFollow : MonoBehaviour
         if (car != null) car.GearShifted += OnGearShifted;
     }
 
+    // Inside view shows the cockpit model, every other view shows the body model.
+    private void SyncCockpit()
+    {
+        if (car == null) return;
+
+        bool inside = view == CamView.Inside;
+        if (car.CockpitView != inside) car.SetCockpitView(inside);
+    }
+
     void OnDestroy()
     {
         if (car != null) car.GearShifted -= OnGearShifted;
@@ -249,6 +262,25 @@ public class CameraFollow : MonoBehaviour
         speedFov = 0f;
         speedFovVelocity = 0f;
         if (cam != null && baseFov > 0f) cam.fieldOfView = baseFov;
+    }
+
+    /// <summary>True when the camera is currently in the static view.</summary>
+    public bool IsStaticView => view == CamView.StaticCenter;
+
+    /// <summary>The position / rotation the static view puts the camera at right now.</summary>
+    public void GetStaticPose(out Vector3 pos, out Quaternion rot)
+    {
+        pos = staticOffset;
+        if (target != null) pos.z = target.position.z + followOffset.z + staticOffset.z;
+        rot = Quaternion.Euler(staticEuler);
+    }
+
+    /// <summary>After the crash camera, glide back to the follow position over this many seconds instead of snapping.</summary>
+    public void BeginReturn(float duration)
+    {
+        returnDuration = Mathf.Max(0.01f, duration);
+        returnTimer = returnDuration;
+        positionVelocity = Vector3.zero;
     }
 
     private void OnGearShifted(int from, int to)
@@ -310,6 +342,7 @@ public class CameraFollow : MonoBehaviour
 
     void LateUpdate()
     {
+        SyncCockpit();
         RemoveKick();
 
         GetDesiredTransform(out Vector3 desiredPos, out Quaternion desiredRot);
@@ -322,12 +355,16 @@ public class CameraFollow : MonoBehaviour
         }
         else if (smoothing > 0f)
         {
-            Vector3 smoothed = Vector3.SmoothDamp(transform.position, desiredPos, ref positionVelocity, smoothing);
+            float returnT = returnTimer > 0f ? returnTimer / returnDuration : 0f;
+            if (returnTimer > 0f) returnTimer -= Time.deltaTime;
+            float sm = smoothing + ReturnExtraSmoothing * returnT;
 
-            if (lockForwardZ && followZ) smoothed.z = desiredPos.z;
+            Vector3 smoothed = Vector3.SmoothDamp(transform.position, desiredPos, ref positionVelocity, sm);
+
+            if (lockForwardZ && followZ) smoothed.z = Mathf.Lerp(smoothed.z, desiredPos.z, 1f - returnT);
 
             transform.position = smoothed;
-            transform.rotation = Quaternion.Slerp(transform.rotation, desiredRot, 1f - Mathf.Exp(-Time.deltaTime / smoothing));
+            transform.rotation = Quaternion.Slerp(transform.rotation, desiredRot, 1f - Mathf.Exp(-Time.deltaTime / sm));
         }
         else
         {
