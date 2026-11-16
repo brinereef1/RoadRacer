@@ -47,7 +47,7 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private float shakeFrequency = 18f;
     [SerializeField] private float traumaDecay = 0.45f;
     [Range(0f, 0.6f)] [SerializeField] private float slideRumble = 0.3f;
-    [Tooltip("The game over panel appears once the crash camera has slowed to this fraction of its starting speed.")]    
+    [Tooltip("The game over panel appears once the crash camera has slowed to this fraction of its starting speed.")]
     [Min(0.01f)] [SerializeField] private float cameraToStaticTime = 0.7f;
     [Range(0.02f, 0.6f)] [SerializeField] private float fadeStartSpeedFraction = 0.2f;
     [SerializeField] private float maxCinematicTime = 8f;
@@ -146,6 +146,17 @@ public class CollisionHandler : MonoBehaviour
         float ox = Mathf.Min(p.cx + p.hx, t.cx + t.hx) - Mathf.Max(p.cx - p.hx, t.cx - t.hx);
         float oz = Mathf.Min(p.cz + p.hz, t.cz + t.hz) - Mathf.Max(p.cz - p.hz, t.cz - t.hz);
         if (ox <= 0f || oz <= 0f) return;
+
+        // Oncoming cars come at you with both speeds added, so any contact with one is a crash.
+        if (tb.oncoming)
+        {
+            if (!crashed)
+            {
+                if (logFrontHits) Debug.Log($"Head-on hit at {car.CurrentSpeedKmph:0} km/h: crash", this);
+                BeginCrash(tb.box);
+            }
+            return;
+        }
 
         Vector3 pos = transform.position;
 

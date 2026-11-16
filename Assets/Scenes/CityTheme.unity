@@ -32234,7 +32234,7 @@ MonoBehaviour:
   - {fileID: 2396776684737969240, guid: e20ab3677862b104590f6c64f6fbf78c, type: 3}
   - {fileID: 5164306587975676474, guid: 315bad5c83f683542a5072b5a8aa54ee, type: 3}
   - {fileID: 1417914128536625473, guid: a7292ce1cc9ae9842b553a30e0be2710, type: 3}
-  target: {fileID: 0}
+  target: {fileID: 1773542370}
   spawnY: 0.08
   facingYaw: 0
   levels:

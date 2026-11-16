@@ -36,6 +36,10 @@ public class ScoreManager : MonoBehaviour
     [Min(1f)] [SerializeField] private float distanceInterval = 50f;
     [SerializeField] private int distancePoints = 5;
 
+    [Header("Oncoming Traffic")]
+    [Tooltip("Close passes with oncoming cars are riskier, so they are worth more. 1 = same as normal traffic.")]
+    [Min(1f)] [SerializeField] private float oncomingClosePassMultiplier = 2f;
+
     [Header("Overtake Score")]
     [Tooltip("Points for fully passing a traffic vehicle that was ahead of you.")]
     [SerializeField] private int overtakePoints = 50;
@@ -178,6 +182,8 @@ public class ScoreManager : MonoBehaviour
 
         for (int i = 0; i < boxes.Count; i++)
         {
+            if (boxes[i].oncoming) continue; // oncoming cars drive past you, they are not overtaken
+
             BoxCollider b = boxes[i].box;
             if (b == null) continue;
 
@@ -219,14 +225,18 @@ public class ScoreManager : MonoBehaviour
                 float top = Mathf.Max(TopY(zone.box), TopY(other)) + popupHeightOffset;
                 Vector3 local = zone.box.transform.InverseTransformPoint(new Vector3((x0 + x1) * 0.5f, top, (z0 + z1) * 0.5f));
 
+                int zonePoints = boxes[k].oncoming
+                    ? Mathf.RoundToInt(zone.points * oncomingClosePassMultiplier)
+                    : zone.points;
+
                 Pending p = FindPending(other);
                 if (p == null)
                 {
-                    pending.Add(new Pending { box = other, points = zone.points, anchor = zone.box.transform, local = local, timer = comboWindow });
+                    pending.Add(new Pending { box = other, points = zonePoints, anchor = zone.box.transform, local = local, timer = comboWindow });
                 }
-                else if (zone.points > p.points)
+                else if (zonePoints > p.points)
                 {
-                    p.points = zone.points;
+                    p.points = zonePoints;
                     p.anchor = zone.box.transform;
                     p.local = local;
                 }

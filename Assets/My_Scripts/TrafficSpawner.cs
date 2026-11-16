@@ -37,6 +37,20 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private Vector2 spawnGapZ = new Vector2(15f, 35f);
     [SerializeField] private float minLaneGapZ = 12f;
 
+    [Header("Two-Way Traffic")]
+    [Tooltip("The left lanes carry oncoming traffic that drives toward the player. The remaining lanes on the right drive in the same direction as the player.")]
+    [SerializeField] private bool twoWayTraffic = true;
+    [Tooltip("How many lanes, counted from the left, carry oncoming traffic.")]
+    [Min(0)] [SerializeField] private int oncomingLaneCount = 2;
+    [Tooltip("Speed range of oncoming cars (km/h). The player closes in at this speed PLUS their own speed.")]
+    [SerializeField] private Vector2 oncomingSpeedKmph = new Vector2(40f, 80f);
+    [Tooltip("Distance (meters) between oncoming cars as they are spawned ahead of the player. Divided by the level's spawn density.")]
+    [SerializeField] private Vector2 oncomingSpawnGapZ = new Vector2(35f, 80f);
+    [Tooltip("Oncoming cars appear this far ahead (meters) or further. They come at you fast, so this is larger than the normal spawn distance.")]
+    [Min(0f)] [SerializeField] private float oncomingSpawnAhead = 180f;
+    [Tooltip("Oncoming cars never appear closer than this to the player (meters).")]
+    [Min(0f)] [SerializeField] private float oncomingMinSpawnAhead = 90f;
+
     [Header("Speed (km/h)")]
     [SerializeField] private Vector2 trafficSpeedKmph = new Vector2(20f, 55f);
     [Range(0f, 1f)] [SerializeField] private float slowChance = 0.15f;
@@ -118,6 +132,7 @@ public class TrafficSpawner : MonoBehaviour
     {
         public BoxCollider box;
         public float speed;
+        public bool oncoming;
     }
 
     private enum Archetype { Normal, Slow, Fast }
@@ -133,6 +148,7 @@ public class TrafficSpawner : MonoBehaviour
     private class ActiveCar
     {
         public GameObject go;
+        public int dir = 1; // 1 = same direction as the player, -1 = oncoming
         public int prefabIndex;
         public Archetype type;
         public float x, z;
@@ -175,6 +191,7 @@ public class TrafficSpawner : MonoBehaviour
     private Transform container;
     private CarController carController;
     private float nextSpawnZ;
+    private float nextOncomingZ;
     private float laneWidth = 3f;
     private float playerX, playerZ, playerSpeed;
     private int playerLane;
@@ -186,6 +203,11 @@ public class TrafficSpawner : MonoBehaviour
     private readonly ActiveCar playerProxy = new ActiveCar();
 
     public int CurrentLevel => levelIndex + 1;
+
+    // First lane (counted from the left) that drives in the player's direction. Lanes before it are oncoming.
+    private int FirstSameLane => twoWayTraffic
+        ? Mathf.Clamp(oncomingLaneCount, 0, Mathf.Max(0, carController.LaneCount - 1))
+        : 0;
 
     private float Overlap => laneWidth * lateralOverlapFactor;
     private float TargetZ() => target != null ? target.position.z : 0f;
@@ -231,6 +253,7 @@ public class TrafficSpawner : MonoBehaviour
             laneWidth = Mathf.Abs(carController.GetLaneCenterX(1) - carController.GetLaneCenterX(0));
 
         nextSpawnZ = TargetZ() + spawnGapZ.x;
+        nextOncomingZ = TargetZ() + oncomingMinSpawnAhead;
     }
 
     private void Update()
@@ -251,7 +274,7 @@ public class TrafficSpawner : MonoBehaviour
         {
             ActiveCar c = active[i];
             if (c.go == null || c.box == null) continue;
-            list.Add(new TrafficBox { box = c.box, speed = c.speed });
+            list.Add(new TrafficBox { box = c.box, speed = c.speed, oncoming = c.dir < 0 });
         }
     }
 
@@ -348,11 +371,12 @@ public class TrafficSpawner : MonoBehaviour
             ActiveCar c = active[i];
             if (c.go == null) continue;
             if (playerCrashed && !c.crashed) continue; // frozen in place until the player resumes
-            c.z += c.speed * dt;
+            c.z += c.dir * c.speed * dt;
             ApplyTransform(c);
         }
     }
 
+    // The car directly in front of c in its own direction of travel (same lane, same direction).
     private ActiveCar FindLeader(ActiveCar c, out float gap)
     {
         ActiveCar best = null;
@@ -362,14 +386,18 @@ public class TrafficSpawner : MonoBehaviour
         for (int i = 0; i < active.Count; i++)
         {
             ActiveCar o = active[i];
-            if (o == c || o.go == null || o.z <= c.z) continue;
+            if (o == c || o.go == null || o.dir != c.dir) continue;
+
+            float ahead = (o.z - c.z) * c.dir;
+            if (ahead <= 0f) continue;
             if (Mathf.Abs(o.x - c.x) >= overlap) continue;
 
-            float g = o.z - c.z - carLength;
+            float g = ahead - carLength;
             if (g < gap) { gap = g; best = o; }
         }
 
-        if (playerProxy.z > c.z && Mathf.Abs(playerProxy.x - c.x) < overlap)
+        // The player drives the same way as the same-direction traffic. Oncoming cars do not react to the player.
+        if (c.dir > 0 && playerProxy.z > c.z && Mathf.Abs(playerProxy.x - c.x) < overlap)
         {
             float g = playerProxy.z - c.z - carLength;
             if (g < gap) { gap = g; best = playerProxy; }
@@ -412,7 +440,7 @@ public class TrafficSpawner : MonoBehaviour
 
     private void UpdateLaneChange(ActiveCar c, float dt)
     {
-        if (c.crashed) return;
+        if (c.crashed || c.dir < 0) return; // oncoming cars stay in their lane
 
         if (c.changing)
         {
@@ -481,7 +509,7 @@ public class TrafficSpawner : MonoBehaviour
         if (CountCutInsInProgress() >= maxSimultaneousCutIns) return false;
 
         int newLane = c.lane + (playerLane > c.lane ? 1 : -1);
-        if (newLane < 0 || newLane >= carController.LaneCount) return false;
+        if (newLane < FirstSameLane || newLane >= carController.LaneCount) return false;
 
         float newX = carController.GetLaneCenterX(newLane);
         bool intoPlayerLane = newLane == playerLane;
@@ -522,7 +550,7 @@ public class TrafficSpawner : MonoBehaviour
         for (int k = 0; k < options; k++)
         {
             int newLane = c.lane + (k == 0 ? first : -first);
-            if (newLane < 0 || newLane >= laneCount) continue;
+            if (newLane < FirstSameLane || newLane >= laneCount) continue;
 
             float newX = carController.GetLaneCenterX(newLane);
             if (!IsLaneClear(c, newX)) continue;
@@ -598,7 +626,7 @@ public class TrafficSpawner : MonoBehaviour
         for (int i = 0; i < active.Count; i++)
         {
             ActiveCar o = active[i];
-            if (o == c || o.go == null) continue;
+            if (o == c || o.go == null || o.dir != c.dir) continue;
 
             bool inLane = Mathf.Abs(o.x - newX) < overlap ||
                           (o.changing && Mathf.Abs(o.endX - newX) < overlap) ||
@@ -632,7 +660,7 @@ public class TrafficSpawner : MonoBehaviour
 
     private void ApplyTransform(ActiveCar c)
     {
-        float yaw = facingYaw;
+        float yaw = facingYaw + (c.dir < 0 ? 180f : 0f); // oncoming cars face the player
 
         if (c.changing)
         {
@@ -682,6 +710,10 @@ public class TrafficSpawner : MonoBehaviour
             }
         }
 
+        // The wall logic keeps an escape lane open on the same-direction side. It does not apply when the player is
+        // driving in an oncoming lane, that is the player's own risk.
+        if (playerLane < FirstSameLane) return;
+
         BuildThreats();
         if (threats.Count == 0) return;
         if (!FindWall(threats, WallBandTime, float.MaxValue, out int first, out int last)) return;
@@ -721,7 +753,7 @@ public class TrafficSpawner : MonoBehaviour
             for (int s = 0; s < 2; s++)
             {
                 int newLane = c.lane + (s == 0 ? -1 : 1);
-                if (newLane < 0 || newLane >= carController.LaneCount) continue;
+                if (newLane < FirstSameLane || newLane >= carController.LaneCount) continue;
 
                 float newX = carController.GetLaneCenterX(newLane);
                 if (!IsLaneClear(c, newX)) continue;
@@ -808,7 +840,7 @@ public class TrafficSpawner : MonoBehaviour
         for (int i = 0; i < active.Count; i++)
         {
             ActiveCar c = active[i];
-            if (c.go == null) continue;
+            if (c.go == null || c.dir < 0) continue;
 
             float dz = c.z - playerZ;
             float closing = playerSpeed - c.speed;
@@ -855,7 +887,7 @@ public class TrafficSpawner : MonoBehaviour
     private int ReachableMask(float t)
     {
         int mask = 1 << playerLane;
-        for (int l = 0; l < carController.LaneCount; l++)
+        for (int l = FirstSameLane; l < carController.LaneCount; l++)
         {
             float lateral = Mathf.Abs(carController.GetLaneCenterX(l) - playerX) / Mathf.Max(0.1f, playerSteerSpeed);
             if (lateral + PlayerReactionDelay <= t) mask |= 1 << l;
@@ -903,8 +935,35 @@ public class TrafficSpawner : MonoBehaviour
         return FindWall(trial, band, maxStart, out _, out _);
     }
 
+    // Oncoming cars are spawned far ahead in the left lanes and drive toward the player.
+    private void FillOncoming()
+    {
+        int oncomingLanes = FirstSameLane;
+        if (!twoWayTraffic || oncomingLanes <= 0) return;
+
+        float playerMs = carController.CurrentSpeedKmph * KmphToUnits;
+        float aheadLimit = TargetZ() + Mathf.Max(oncomingSpawnAhead, playerMs * spawnAheadSeconds);
+        float density = Mathf.Max(0.1f, levels[levelIndex].spawnDensity);
+
+        // Never right next to the player.
+        nextOncomingZ = Mathf.Max(nextOncomingZ, TargetZ() + oncomingMinSpawnAhead);
+
+        while (nextOncomingZ <= aheadLimit)
+        {
+            int lane = Random.Range(0, oncomingLanes);
+            if (IsSpawnClear(carController.GetLaneCenterX(lane), nextOncomingZ))
+            {
+                float kmph = Random.Range(oncomingSpeedKmph.x, oncomingSpeedKmph.y);
+                SpawnCar(Random.Range(0, trafficPrefabs.Length), lane, nextOncomingZ, kmph * KmphToUnits, Archetype.Normal, -1);
+            }
+            nextOncomingZ += Random.Range(oncomingSpawnGapZ.x, oncomingSpawnGapZ.y) / density;
+        }
+    }
+
     private void FillAhead()
     {
+        FillOncoming();
+
         float playerMs = carController.CurrentSpeedKmph * KmphToUnits;
         float aheadLimit = TargetZ() + Mathf.Max(spawnAheadDistance, playerMs * spawnAheadSeconds);
         float density = Mathf.Max(0.1f, levels[levelIndex].spawnDensity);
@@ -929,14 +988,16 @@ public class TrafficSpawner : MonoBehaviour
     private bool TrySpawnFormation(float z)
     {
         int laneCount = carController.LaneCount;
-        if (laneCount < 3) return false;
+        int firstLane = FirstSameLane;
+        int sameLanes = laneCount - firstLane;
+        if (sameLanes < 3) return false;
 
-        int open = Mathf.Clamp(Random.Range(formationOpenLanes.x, formationOpenLanes.y + 1), 1, laneCount - 1);
-        int openStart = Random.Range(0, laneCount - open + 1);
+        int open = Mathf.Clamp(Random.Range(formationOpenLanes.x, formationOpenLanes.y + 1), 1, sameLanes - 1);
+        int openStart = Random.Range(firstLane, laneCount - open + 1);
         float baseKmph = Random.Range(trafficSpeedKmph.x, trafficSpeedKmph.y);
         int spawned = 0;
 
-        for (int lane = 0; lane < laneCount; lane++)
+        for (int lane = firstLane; lane < laneCount; lane++)
         {
             if (lane >= openStart && lane < openStart + open) continue;
 
@@ -966,7 +1027,7 @@ public class TrafficSpawner : MonoBehaviour
     {
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            int candidate = Random.Range(0, carController.LaneCount);
+            int candidate = Random.Range(FirstSameLane, carController.LaneCount);
             if (IsSpawnClear(carController.GetLaneCenterX(candidate), spawnZ))
             {
                 lane = candidate;
@@ -1011,7 +1072,7 @@ public class TrafficSpawner : MonoBehaviour
         }
     }
 
-    private ActiveCar SpawnCar(int prefabIndex, int lane, float z, float speedUnits, Archetype type)
+    private ActiveCar SpawnCar(int prefabIndex, int lane, float z, float speedUnits, Archetype type, int dir = 1)
     {
         GameObject prefab = trafficPrefabs[prefabIndex];
         if (prefab == null) return null;
@@ -1020,10 +1081,11 @@ public class TrafficSpawner : MonoBehaviour
         GameObject go = pool.Count > 0 ? pool.Dequeue() : Instantiate(prefab, container);
 
         TrafficLevel level = levels[levelIndex];
-        bool canChange = type != Archetype.Slow && level.laneChangesPerCar.y > 0;
+        bool canChange = dir > 0 && type != Archetype.Slow && level.laneChangesPerCar.y > 0;
 
         ActiveCar c = freeStates.Count > 0 ? freeStates.Pop() : new ActiveCar();
         c.go = go;
+        c.dir = dir;
         c.prefabIndex = prefabIndex;
         c.type = type;
         c.x = carController.GetLaneCenterX(lane);
