@@ -10,6 +10,7 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private CarController car;
     [SerializeField] private TrafficSpawner traffic;
     [SerializeField] private CameraFollow cameraFollow;
+    [SerializeField] private ScoreManager scoreManager;
     [SerializeField] private BoxCollider playerBox;
     [SerializeField] private string[] zoneTags = { "LowScore", "HighScore" };
 
@@ -98,6 +99,8 @@ public class CollisionHandler : MonoBehaviour
         if (car == null) car = GetComponent<CarController>();
         if (traffic == null) traffic = FindAnyObjectByType<TrafficSpawner>();
         if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow>();
+        if (scoreManager == null) scoreManager = FindAnyObjectByType<ScoreManager>();
+        if (scoreManager != null) scoreManager.RefreshZones();
         if (playerBox == null) playerBox = FindBodyBox();
 
         if (cameraFollow != null) camTf = cameraFollow.transform;
@@ -120,7 +123,13 @@ public class CollisionHandler : MonoBehaviour
     private BoxCollider FindBodyBox()
     {
         foreach (BoxCollider b in GetComponentsInChildren<BoxCollider>())
-            if (System.Array.IndexOf(zoneTags, b.gameObject.tag) < 0) return b;
+        {
+            if (b == null || !b.enabled || !b.gameObject.activeInHierarchy) continue;
+            if (System.Array.IndexOf(zoneTags, b.gameObject.tag) >= 0) continue;
+            if (scoreManager != null && scoreManager.IsScoreZoneCollider(b)) continue;
+            return b;
+        }
+
         return null;
     }
 

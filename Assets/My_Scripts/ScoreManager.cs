@@ -21,6 +21,21 @@ public class ScoreManager : MonoBehaviour
         public int points = 100;
     }
 
+    private class Pending
+    {
+        public BoxCollider box;
+        public int points;
+        public Transform anchor;
+        public Vector3 local;
+        public float timer;
+    }
+
+    private struct TrafficObservation
+    {
+        public float z;
+        public float lastSeenTime;
+    }
+
     [Header("References (auto-found if empty)")]
     [SerializeField] private CarController car;
     [SerializeField] private TrafficSpawner traffic;
@@ -53,7 +68,10 @@ public class ScoreManager : MonoBehaviour
     [SerializeField] private int highScorePoints = 200;
 
     [Header("Extra Zones (optional)")]
+    [Tooltip("Additional BoxColliders used for close-pass detection. A traffic vehicle only awards one close-pass reward, using the highest overlapping zone value.")]
     [SerializeField] private ScoreZone[] zones = new ScoreZone[0];
+    [Tooltip("Prints the number of valid close-pass zones found at startup and when RefreshZones is called.")]
+    [SerializeField] private bool logZoneSetup = true;
 
     [Header("Score Text")]
     [SerializeField] private TMP_Text scoreText;
@@ -62,28 +80,34 @@ public class ScoreManager : MonoBehaviour
     [Header("Popup")]
     [SerializeField] private ScorePopup popupPrefab;
     [SerializeField] private RectTransform popupParent;
+    [Tooltip("Text used for normal close-pass popups.")]
     [SerializeField] private string popupFormat = "+{0}";
+    [Tooltip("Text shown when the player passes a same-direction traffic vehicle.")]
+    [SerializeField] private string overtakePopupFormat = "OVERTAKE +{0}";
     [SerializeField] private float popupHeightOffset = 0.3f;
     [Min(0f)] [SerializeField] private float comboWindow = 0.3f;
+    [SerializeField] private bool showOvertakePopups = true;
 
-    private class Pending
-    {
-        public BoxCollider box;
-        public int points;
-        public Transform anchor;
-        public Vector3 local;
-        public float timer;
-    }
+    [Header("Pooled Traffic Safety")]
+    [Tooltip("A pooled traffic collider that jumps farther than this is treated as a newly spawned vehicle, so its previous close-pass/overtake state is cleared.")]
+    [Min(1f)] [SerializeField] private float pooledReuseDistance = 40f;
+    [Tooltip("How long a pooled collider's previous position is remembered for reuse detection.")]
+    [Min(1f)] [SerializeField] private float trafficStateMemorySeconds = 30f;
 
-    private static readonly System.Predicate<BoxCollider> Gone = b => b == null || !b.gameObject.activeInHierarchy;
-    private static readonly System.Predicate<Pending> PendingGone = p => p.box == null || !p.box.gameObject.activeInHierarchy;
+    private static readonly System.Predicate<BoxCollider> Gone =
+        b => b == null || !b.gameObject.activeInHierarchy;
+    private static readonly System.Predicate<Pending> PendingGone =
+        p => p.box == null || !p.box.gameObject.activeInHierarchy;
 
     private readonly List<TrafficSpawner.TrafficBox> boxes = new List<TrafficSpawner.TrafficBox>();
     private readonly List<ScoreZone> allZones = new List<ScoreZone>();
     private readonly List<Pending> pending = new List<Pending>();
     private readonly HashSet<BoxCollider> done = new HashSet<BoxCollider>();
     private readonly HashSet<BoxCollider> aheadOfCar = new HashSet<BoxCollider>();
+    private readonly Dictionary<BoxCollider, TrafficObservation> trafficObservations =
+        new Dictionary<BoxCollider, TrafficObservation>();
     private readonly int[] categoryPoints = new int[System.Enum.GetValues(typeof(ScoreCategory)).Length];
+
     private float throttleTimer;
     private float lastCarZ;
     private float distanceTravelled;
@@ -92,13 +116,14 @@ public class ScoreManager : MonoBehaviour
 
     public int Score { get; private set; }
     public float DistanceTravelled => distanceTravelled;
+    public int ActiveZoneCount => allZones.Count;
+
+    public event System.Action<int> ScoreChanged;
 
     public int GetPoints(ScoreCategory category)
     {
         return categoryPoints[(int)category];
     }
-
-    public event System.Action<int> ScoreChanged;
 
     private void Start()
     {
@@ -106,24 +131,55 @@ public class ScoreManager : MonoBehaviour
         if (traffic == null) traffic = FindAnyObjectByType<TrafficSpawner>();
         if (popupCamera == null) popupCamera = Camera.main;
 
-        for (int i = 0; i < zones.Length; i++)
-            if (zones[i].box != null) allZones.Add(zones[i]);
+        RefreshZones();
+        RefreshText();
+    }
+
+    /// <summary>
+    /// Rebuilds the close-pass zones from the Inspector array and the player's tagged child colliders.
+    /// Call this again if zones are created, enabled, or replaced at runtime.
+    /// </summary>
+    public void RefreshZones()
+    {
+        if (car == null) car = FindAnyObjectByType<CarController>();
+        allZones.Clear();
+
+        if (zones != null)
+        {
+            for (int i = 0; i < zones.Length; i++)
+                AddZone(zones[i]);
+        }
 
         if (car != null)
         {
-            foreach (BoxCollider b in car.GetComponentsInChildren<BoxCollider>())
+            BoxCollider[] childBoxes = car.GetComponentsInChildren<BoxCollider>(true);
+            for (int i = 0; i < childBoxes.Length; i++)
             {
-                if (HasZone(b)) continue;
+                BoxCollider box = childBoxes[i];
+                if (box == null || HasZone(box)) continue;
 
-                string tag = b.gameObject.tag;
+                string tag = box.gameObject.tag;
                 if (tag == lowScoreTag)
-                    allZones.Add(new ScoreZone { label = b.name, box = b, points = lowScorePoints });
+                    AddZone(new ScoreZone { label = box.name, box = box, points = lowScorePoints });
                 else if (tag == highScoreTag)
-                    allZones.Add(new ScoreZone { label = b.name, box = b, points = highScorePoints });
+                    AddZone(new ScoreZone { label = box.name, box = box, points = highScorePoints });
             }
         }
 
-        RefreshText();
+        if (logZoneSetup)
+        {
+            Debug.Log($"ScoreManager: {allZones.Count} close-pass zone(s) registered. " +
+                      "Check the Extra Zones array and LowScore/HighScore tags if this is zero.", this);
+        }
+    }
+
+    private void AddZone(ScoreZone zone)
+    {
+        if (zone == null || zone.box == null || !zone.box.enabled || zone.points <= 0)
+            return;
+
+        if (HasZone(zone.box)) return;
+        allZones.Add(zone);
     }
 
     private void Update()
@@ -144,8 +200,10 @@ public class ScoreManager : MonoBehaviour
         {
             throttleTimer -= throttleInterval;
 
-            if (boosting) AddPoints(throttlePoints * nitrousMultiplier, ScoreCategory.Nitro);
-            else AddPoints(throttlePoints, ScoreCategory.Speed);
+            if (boosting)
+                AddPoints(throttlePoints * nitrousMultiplier, ScoreCategory.Nitro);
+            else
+                AddPoints(throttlePoints, ScoreCategory.Speed);
         }
     }
 
@@ -173,91 +231,181 @@ public class ScoreManager : MonoBehaviour
         }
     }
 
-    // A traffic vehicle counts as overtaken once it was ahead of the car and is now behind it.
-    private void UpdateOvertakes()
-    {
-        if (aheadOfCar.Count > 0) aheadOfCar.RemoveWhere(Gone);
-
-        float carZ = car.transform.position.z;
-
-        for (int i = 0; i < boxes.Count; i++)
-        {
-            if (boxes[i].oncoming) continue; // oncoming cars drive past you, they are not overtaken
-
-            BoxCollider b = boxes[i].box;
-            if (b == null) continue;
-
-            float z = b.transform.TransformPoint(b.center).z;
-
-            if (z > carZ + overtakeMargin)
-                aheadOfCar.Add(b);
-            else if (z < carZ - overtakeMargin && aheadOfCar.Remove(b))
-                AddPoints(overtakePoints, ScoreCategory.Overtake);
-        }
-    }
-
     private void LateUpdate()
     {
         if (car == null || traffic == null || car.IsCrashed) return;
 
         traffic.GetTrafficBoxes(boxes);
+        HandlePooledTrafficReuse();
+
         if (done.Count > 0) done.RemoveWhere(Gone);
         pending.RemoveAll(PendingGone);
-        UpdateOvertakes();
+        PruneInactiveZones();
 
+        UpdateOvertakes();
+        UpdateClosePassZones();
+        ResolvePendingPopups();
+    }
+
+    private void HandlePooledTrafficReuse()
+    {
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            BoxCollider box = boxes[i].box;
+            if (!IsUsableBox(box)) continue;
+
+            float currentZ = box.transform.TransformPoint(box.center).z;
+            if (trafficObservations.TryGetValue(box, out TrafficObservation previous))
+            {
+                bool remembered = Time.time - previous.lastSeenTime <= trafficStateMemorySeconds;
+                bool teleported = remembered && Mathf.Abs(currentZ - previous.z) >= pooledReuseDistance;
+
+                if (teleported)
+                {
+                    done.Remove(box);
+                    aheadOfCar.Remove(box);
+                    RemovePending(box);
+                }
+            }
+
+            trafficObservations[box] = new TrafficObservation
+            {
+                z = currentZ,
+                lastSeenTime = Time.time
+            };
+        }
+
+        if (trafficObservations.Count > 0)
+        {
+            List<BoxCollider> stale = null;
+            foreach (KeyValuePair<BoxCollider, TrafficObservation> entry in trafficObservations)
+            {
+                if (entry.Key != null && Time.time - entry.Value.lastSeenTime <= trafficStateMemorySeconds)
+                    continue;
+
+                if (stale == null) stale = new List<BoxCollider>();
+                stale.Add(entry.Key);
+            }
+
+            if (stale != null)
+            {
+                for (int i = 0; i < stale.Count; i++)
+                    trafficObservations.Remove(stale[i]);
+            }
+        }
+    }
+
+    // A traffic vehicle counts as overtaken once it was ahead of the car and is now behind it.
+    // Oncoming vehicles are intentionally excluded.
+    private void UpdateOvertakes()
+    {
+        if (aheadOfCar.Count > 0) aheadOfCar.RemoveWhere(Gone);
+
+        float carZ = car.transform.position.z;
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            if (boxes[i].oncoming) continue;
+
+            BoxCollider box = boxes[i].box;
+            if (!IsUsableBox(box)) continue;
+
+            float trafficZ = box.transform.TransformPoint(box.center).z;
+            if (trafficZ > carZ + overtakeMargin)
+            {
+                aheadOfCar.Add(box);
+            }
+            else if (trafficZ < carZ - overtakeMargin && aheadOfCar.Remove(box))
+            {
+                AddPoints(overtakePoints, ScoreCategory.Overtake);
+
+                if (showOvertakePopups)
+                {
+                    Vector3 center = box.transform.TransformPoint(box.center);
+                    Vector3 popupWorld = new Vector3(center.x, TopY(box) + popupHeightOffset, center.z);
+                    Vector3 popupLocal = box.transform.InverseTransformPoint(popupWorld);
+                    SpawnPopup(string.Format(overtakePopupFormat, overtakePoints), box.transform, popupLocal);
+                }
+            }
+        }
+    }
+
+    private void UpdateClosePassZones()
+    {
         for (int i = 0; i < allZones.Count; i++)
         {
             ScoreZone zone = allZones[i];
-            CollisionHandler.Rect2 a = CollisionHandler.GetRect(zone.box);
+            if (zone == null || !IsUsableBox(zone.box) || zone.points <= 0) continue;
+
+            CollisionHandler.Rect2 zoneRect = CollisionHandler.GetRect(zone.box);
 
             for (int k = 0; k < boxes.Count; k++)
             {
-                BoxCollider other = boxes[k].box;
-                if (done.Contains(other)) continue;
+                BoxCollider trafficBox = boxes[k].box;
+                if (!IsUsableBox(trafficBox) || done.Contains(trafficBox)) continue;
 
-                CollisionHandler.Rect2 b = CollisionHandler.GetRect(other);
-                float x0 = Mathf.Max(a.cx - a.hx, b.cx - b.hx);
-                float x1 = Mathf.Min(a.cx + a.hx, b.cx + b.hx);
-                float z0 = Mathf.Max(a.cz - a.hz, b.cz - b.hz);
-                float z1 = Mathf.Min(a.cz + a.hz, b.cz + b.hz);
+                CollisionHandler.Rect2 trafficRect = CollisionHandler.GetRect(trafficBox);
+                float x0 = Mathf.Max(zoneRect.cx - zoneRect.hx, trafficRect.cx - trafficRect.hx);
+                float x1 = Mathf.Min(zoneRect.cx + zoneRect.hx, trafficRect.cx + trafficRect.hx);
+                float z0 = Mathf.Max(zoneRect.cz - zoneRect.hz, trafficRect.cz - trafficRect.hz);
+                float z1 = Mathf.Min(zoneRect.cz + zoneRect.hz, trafficRect.cz + trafficRect.hz);
                 if (x1 <= x0 || z1 <= z0) continue;
 
-                float top = Mathf.Max(TopY(zone.box), TopY(other)) + popupHeightOffset;
-                Vector3 local = zone.box.transform.InverseTransformPoint(new Vector3((x0 + x1) * 0.5f, top, (z0 + z1) * 0.5f));
+                float top = Mathf.Max(TopY(zone.box), TopY(trafficBox)) + popupHeightOffset;
+                Vector3 world = new Vector3((x0 + x1) * 0.5f, top, (z0 + z1) * 0.5f);
+                Vector3 local = zone.box.transform.InverseTransformPoint(world);
 
                 int zonePoints = boxes[k].oncoming
                     ? Mathf.RoundToInt(zone.points * oncomingClosePassMultiplier)
                     : zone.points;
 
-                Pending p = FindPending(other);
-                if (p == null)
+                Pending existing = FindPending(trafficBox);
+                if (existing == null)
                 {
-                    pending.Add(new Pending { box = other, points = zonePoints, anchor = zone.box.transform, local = local, timer = comboWindow });
+                    pending.Add(new Pending
+                    {
+                        box = trafficBox,
+                        points = zonePoints,
+                        anchor = zone.box.transform,
+                        local = local,
+                        timer = comboWindow
+                    });
                 }
-                else if (zonePoints > p.points)
+                else if (zonePoints > existing.points)
                 {
-                    p.points = zonePoints;
-                    p.anchor = zone.box.transform;
-                    p.local = local;
+                    // If several extra zones overlap the same traffic vehicle, keep only the best reward.
+                    existing.points = zonePoints;
+                    existing.anchor = zone.box.transform;
+                    existing.local = local;
                 }
             }
         }
+    }
 
+    private void ResolvePendingPopups()
+    {
         for (int i = pending.Count - 1; i >= 0; i--)
         {
-            Pending p = pending[i];
-            p.timer -= Time.deltaTime;
-            if (p.timer > 0f) continue;
+            Pending item = pending[i];
+            if (item.box == null || !item.box.gameObject.activeInHierarchy)
+            {
+                pending.RemoveAt(i);
+                continue;
+            }
 
-            done.Add(p.box);
-            AddPoints(p.points, ScoreCategory.ClosePass);
-            SpawnPopup(p.points, p.anchor, p.local);
+            item.timer -= Time.deltaTime;
+            if (item.timer > 0f) continue;
+
+            done.Add(item.box);
+            AddPoints(item.points, ScoreCategory.ClosePass);
+            SpawnPopup(string.Format(popupFormat, item.points), item.anchor, item.local);
             pending.RemoveAt(i);
         }
     }
 
     public void AddPoints(int points, ScoreCategory category = ScoreCategory.ClosePass)
     {
+        if (points <= 0) return;
+
         categoryPoints[(int)category] += points;
         Score += points;
         RefreshText();
@@ -271,29 +419,62 @@ public class ScoreManager : MonoBehaviour
         return null;
     }
 
-    private bool HasZone(BoxCollider b)
+    private void RemovePending(BoxCollider box)
+    {
+        for (int i = pending.Count - 1; i >= 0; i--)
+        {
+            if (pending[i].box == box)
+                pending.RemoveAt(i);
+        }
+    }
+
+    private bool HasZone(BoxCollider box)
     {
         for (int i = 0; i < allZones.Count; i++)
-            if (allZones[i].box == b) return true;
+            if (allZones[i] != null && allZones[i].box == box) return true;
         return false;
     }
 
-    private static float TopY(BoxCollider b)
+    /// <summary>True when a collider is registered as a close-pass scoring zone.</summary>
+    public bool IsScoreZoneCollider(BoxCollider box)
     {
-        Transform t = b.transform;
-        return t.TransformPoint(b.center).y + b.size.y * 0.5f * Mathf.Abs(t.lossyScale.y);
+        return box != null && HasZone(box);
     }
 
-    private void SpawnPopup(int points, Transform anchor, Vector3 local)
+    private void PruneInactiveZones()
     {
-        if (popupPrefab == null || popupParent == null || popupCamera == null) return;
+        // Keep configured zones in the list when temporarily inactive; they can become active again.
+        // Invalid references are removed so a destroyed zone cannot break the scoring loop.
+        for (int i = allZones.Count - 1; i >= 0; i--)
+        {
+            if (allZones[i] == null || allZones[i].box == null)
+                allZones.RemoveAt(i);
+        }
+    }
+
+    private static bool IsUsableBox(BoxCollider box)
+    {
+        return box != null && box.enabled && box.gameObject.activeInHierarchy;
+    }
+
+    private static float TopY(BoxCollider box)
+    {
+        Transform t = box.transform;
+        return t.TransformPoint(box.center).y + box.size.y * 0.5f * Mathf.Abs(t.lossyScale.y);
+    }
+
+    private void SpawnPopup(string message, Transform anchor, Vector3 local)
+    {
+        if (popupPrefab == null || popupParent == null || popupCamera == null || anchor == null)
+            return;
 
         ScorePopup popup = Instantiate(popupPrefab, popupParent);
-        popup.Play(string.Format(popupFormat, points), anchor, local, popupCamera, popupParent);
+        popup.Play(message, anchor, local, popupCamera, popupParent);
     }
 
     private void RefreshText()
     {
-        if (scoreText != null) scoreText.text = string.Format(scoreFormat, Score);
+        if (scoreText != null)
+            scoreText.text = string.Format(scoreFormat, Score);
     }
 }
