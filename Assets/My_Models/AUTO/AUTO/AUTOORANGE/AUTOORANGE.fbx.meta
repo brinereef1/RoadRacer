@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 68bbe8d35c3d23c4eb24b2c2fc72bbac
+guid: ff1892445f6ff774d98a05b98d98b67f
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
@@ -7,8 +7,13 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: AUTOORANGE
-    second: {fileID: 2100000, guid: 500536934d1123e4c97cc85eee965ed5, type: 2}
+      name: ORANGE
+    second: {fileID: 2100000, guid: e166a77b809805148a18ab27293f7705, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: pasted__pasted__BLACK
+    second: {fileID: 2100000, guid: 7b2b66ec38602e949a5faf99cfed61da, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

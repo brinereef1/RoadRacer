@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 560b7866f34f8034a90e23868d2a3a96
+guid: f173941392e39c44eb11b462ac25de62
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
@@ -7,8 +7,13 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: AUTOGREEN
-    second: {fileID: 2100000, guid: 378677acc99b25849a665bfee85eb371, type: 2}
+      name: GREEN
+    second: {fileID: 2100000, guid: c233eda2e914f1e48b3f715258a8009c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: pasted__pasted__BLACK
+    second: {fileID: 2100000, guid: d357a01244d80c346b76cc1f42b8ddc2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

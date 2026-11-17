@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 625d7105de7fc8549990849ec0a8f993
+guid: e73ee3dabfdef2247ad57716fd407652
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
@@ -7,8 +7,13 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: AUTOBLUE
-    second: {fileID: 2100000, guid: 9b69ad24cfb6a9e448581201ea12e7aa, type: 2}
+      name: BLUE
+    second: {fileID: 2100000, guid: ef0d1a703568cfa419b4e3d5df37118f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: pasted__pasted__BLACK
+    second: {fileID: 2100000, guid: f8715f52411a86a4cb634283b974d7cd, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

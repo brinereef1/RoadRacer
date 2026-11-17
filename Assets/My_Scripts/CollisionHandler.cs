@@ -101,7 +101,28 @@ public class CollisionHandler : MonoBehaviour
         if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow>();
         if (scoreManager == null) scoreManager = FindAnyObjectByType<ScoreManager>();
         if (scoreManager != null) scoreManager.RefreshZones();
-        if (playerBox == null) playerBox = FindBodyBox();
+
+        // The main crash collider belongs on the same GameObject as CarController and
+        // CollisionHandler. LowScore/HighScore colliders are child-only scoring sensors.
+        // Never select one of those child sensors as the body collider used for game-over.
+        BoxCollider rootBodyBox = GetComponent<BoxCollider>();
+        if (playerBox == null || playerBox.transform != transform || IsClosePassZoneCollider(playerBox))
+        {
+            if (playerBox != null && playerBox.transform != transform)
+            {
+                Debug.LogWarning("CollisionHandler: Player Box was assigned to a child object. " +
+                                 "Using the root GameObject BoxCollider instead; child LowScore/HighScore colliders " +
+                                 "are scoring sensors only and cannot cause Game Over.", this);
+            }
+            playerBox = rootBodyBox;
+        }
+
+        if (playerBox == null)
+        {
+            Debug.LogError("CollisionHandler: no BoxCollider found on the root GameObject. Add the main PlayerBox " +
+                           "to the same GameObject as CarController and CollisionHandler. Child scoring colliders " +
+                           "are intentionally ignored for crash detection.", this);
+        }
 
         if (cameraFollow != null) camTf = cameraFollow.transform;
         else if (Camera.main != null) camTf = Camera.main.transform;
@@ -120,17 +141,11 @@ public class CollisionHandler : MonoBehaviour
         if (cinematic) UpdateCinematic();
     }
 
-    private BoxCollider FindBodyBox()
+    private bool IsClosePassZoneCollider(BoxCollider box)
     {
-        foreach (BoxCollider b in GetComponentsInChildren<BoxCollider>())
-        {
-            if (b == null || !b.enabled || !b.gameObject.activeInHierarchy) continue;
-            if (System.Array.IndexOf(zoneTags, b.gameObject.tag) >= 0) continue;
-            if (scoreManager != null && scoreManager.IsScoreZoneCollider(b)) continue;
-            return b;
-        }
-
-        return null;
+        if (box == null) return false;
+        if (System.Array.IndexOf(zoneTags, box.gameObject.tag) >= 0) return true;
+        return scoreManager != null && scoreManager.IsScoreZoneCollider(box);
     }
 
     public static Rect2 GetRect(BoxCollider b)

@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 6bce3627eaf9d6b459cfcde8e475f551
+guid: 7a7656cad80a4b44f8cf9e205b8c30c0
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
@@ -7,8 +7,13 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: AUTOBLACK1
-    second: {fileID: 2100000, guid: f5467b1b2ce95c44cbf02c36969d729e, type: 2}
+      name: BLACK
+    second: {fileID: 2100000, guid: 5f08a959fc3db274594ad47f493df63e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: pasted__pasted__BLACK
+    second: {fileID: 2100000, guid: 8e07b885007b983428e71db69a30b517, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -20996,7 +20996,7 @@ MonoBehaviour:
   car: {fileID: 863190150}
   traffic: {fileID: 1300435154}
   cameraFollow: {fileID: 330585548}
-  scoreManager: {fileID: 1225707400}
+  scoreManager: {fileID: 0}
   playerBox: {fileID: 863190147}
   zoneTags:
   - LowScore
@@ -26354,7 +26354,7 @@ GameObject:
   - component: {fileID: 1045753368}
   m_Layer: 0
   m_Name: LowScore
-  m_TagString: Untagged
+  m_TagString: LowScore
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -29843,10 +29843,13 @@ MonoBehaviour:
   oncomingClosePassMultiplier: 2
   overtakePoints: 5
   overtakeMargin: 1
+  lowScoreZoneCollider: {fileID: 0}
   lowScoreTag: LowScore
   lowScorePoints: 100
+  highScoreZoneCollider: {fileID: 0}
   highScoreTag: HighScore
   highScorePoints: 200
+  logZoneHits: 1
   zones:
   - label: Zone 1
     box: {fileID: 1045753368}
@@ -29858,12 +29861,14 @@ MonoBehaviour:
   scoreText: {fileID: 1897015558}
   scoreFormat: 'Score: {0}'
   popupPrefab: {fileID: 2154503534217088728, guid: d16adb6086ef63644ad8eb5c2eb33728, type: 3}
-  popupParent: {fileID: 0}
-  popupFormat: +{0}
+  popupParent: {fileID: 1352818735}
+  closePassPopupFormat: CLOSE BY +{0}
   overtakePopupFormat: OVERTAKE +{0}
-  popupHeightOffset: 0.3
   comboWindow: 0.3
   showOvertakePopups: 1
+  overtakePopupPosition: {x: 0.5, y: 0.72}
+  closePassPopupPosition: {x: 0.5, y: 0.58}
+  logPopupSetupWarnings: 1
   pooledReuseDistance: 40
   trafficStateMemorySeconds: 30
 --- !u!4 &1225707401
@@ -47280,7 +47285,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -150, y: -50}
+  m_AnchoredPosition: {x: -200, y: -50}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &1897015556

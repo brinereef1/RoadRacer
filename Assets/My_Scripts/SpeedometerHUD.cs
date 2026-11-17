@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Drives the speedometer fill and the run-distance label.
-/// Distance is displayed as a single decimal number (for example: 125.4), with no unit suffix.
+/// Distance is displayed as a whole number with no unit suffix.
 /// </summary>
 [DisallowMultipleComponent]
 public class SpeedometerHUD : MonoBehaviour
@@ -21,7 +21,7 @@ public class SpeedometerHUD : MonoBehaviour
     [SerializeField] private TMP_Text speedValueText;
 
     [Header("Distance UI")]
-    [Tooltip("Displays only the distance number, formatted with exactly one decimal place and no unit.")]
+    [Tooltip("Displays rounded whole metres, for example 125. No unit suffix is added.")]
     [SerializeField] private TMP_Text distanceText;
 
     [Header("Fill Settings")]
@@ -91,7 +91,7 @@ public class SpeedometerHUD : MonoBehaviour
         if (distanceText != null)
         {
             float distance = scoreManager != null ? scoreManager.DistanceTravelled : 0f;
-            distanceText.text = distance.ToString("Distance : 0.0", NumberCulture);
+            distanceText.text = "Distance: " + Mathf.RoundToInt(distance).ToString(NumberCulture) + " KM";
         }
     }
 
@@ -103,7 +103,6 @@ public class SpeedometerHUD : MonoBehaviour
         if (car == null)
             return 1f;
 
-        // Includes nitrous, so the gauge can still move when the Toto reaches boost speed.
         return Mathf.Max(1f, car.NitrousTopSpeedKmph, car.TopSpeedKmph);
     }
 }

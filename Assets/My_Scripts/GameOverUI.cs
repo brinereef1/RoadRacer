@@ -28,7 +28,6 @@ public class GameOverUI : MonoBehaviour
     [SerializeField] private string nitroFormat = "Nitro: {0}";
     [SerializeField] private string closePassFormat = "Close Passes: {0}";
     [SerializeField] private string distanceFormat = "Distance: {0}";
-    [SerializeField] private string overtakeFormat = "Overtakes: {0}";
 
     [Header("Totals (optional)")]
     [SerializeField] private TMP_Text totalText;
@@ -118,7 +117,6 @@ public class GameOverUI : MonoBehaviour
         SetText(nitroText, nitroFormat, score.GetPoints(ScoreCategory.Nitro));
         SetText(closePassText, closePassFormat, score.GetPoints(ScoreCategory.ClosePass));
         SetText(distanceText, distanceFormat, score.GetPoints(ScoreCategory.Distance));
-        SetText(overtakeText, overtakeFormat, score.GetPoints(ScoreCategory.Overtake));
         SetText(totalText, totalFormat, score.Score);
     }
 

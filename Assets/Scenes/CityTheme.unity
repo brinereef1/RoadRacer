@@ -9415,50 +9415,6 @@ Transform:
   - {fileID: 752640653}
   m_Father: {fileID: 1773542370}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1108534392
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1108534394}
-  - component: {fileID: 1108534393}
-  m_Layer: 0
-  m_Name: RunSaveManager
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1108534393
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1108534392}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8892dd3c5a74b9947b6d582c64f7f0d3, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RunSaveManager
---- !u!4 &1108534394
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1108534392}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 439.55173, y: 0.00002, z: 2882.1123}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1112370827
 GameObject:
   m_ObjectHideFlags: 0
@@ -9471,7 +9427,7 @@ GameObject:
   - component: {fileID: 1112370829}
   m_Layer: 0
   m_Name: LowScore
-  m_TagString: Untagged
+  m_TagString: LowScore
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -10731,12 +10687,15 @@ MonoBehaviour:
   distanceInterval: 50
   distancePoints: 5
   oncomingClosePassMultiplier: 2
-  overtakePoints: 50
+  overtakePoints: 5
   overtakeMargin: 1
+  lowScoreZoneCollider: {fileID: 0}
   lowScoreTag: LowScore
   lowScorePoints: 100
+  highScoreZoneCollider: {fileID: 0}
   highScoreTag: HighScore
   highScorePoints: 200
+  logZoneHits: 1
   zones:
   - label: Zone 1
     box: {fileID: 1112370829}
@@ -10748,12 +10707,14 @@ MonoBehaviour:
   scoreText: {fileID: 1441900467}
   scoreFormat: 'Score: {0}'
   popupPrefab: {fileID: 2154503534217088728, guid: d16adb6086ef63644ad8eb5c2eb33728, type: 3}
-  popupParent: {fileID: 0}
-  popupFormat: +{0}
+  popupParent: {fileID: 748338749}
+  closePassPopupFormat: CLOSE BY +{0}
   overtakePopupFormat: OVERTAKE +{0}
-  popupHeightOffset: 0.3
   comboWindow: 0.3
   showOvertakePopups: 1
+  overtakePopupPosition: {x: 0.5, y: 0.72}
+  closePassPopupPosition: {x: 0.5, y: 0.58}
+  logPopupSetupWarnings: 1
   pooledReuseDistance: 40
   trafficStateMemorySeconds: 30
 --- !u!4 &1225707401
@@ -16589,7 +16550,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -150, y: -50}
+  m_AnchoredPosition: {x: -250, y: -50}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &1756746014
@@ -17016,7 +16977,7 @@ MonoBehaviour:
   car: {fileID: 1773542369}
   traffic: {fileID: 1300435154}
   cameraFollow: {fileID: 330585548}
-  scoreManager: {fileID: 1225707400}
+  scoreManager: {fileID: 0}
   playerBox: {fileID: 1773542366}
   zoneTags:
   - LowScore
@@ -53775,4 +53736,3 @@ SceneRoots:
   - {fileID: 1225707401}
   - {fileID: 624842144}
   - {fileID: 748338749}
-  - {fileID: 1108534394}

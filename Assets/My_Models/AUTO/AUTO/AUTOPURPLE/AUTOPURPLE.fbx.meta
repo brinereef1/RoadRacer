@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 893ad4e5aeee22b42b13269de61997f6
+guid: 0053e904bca005745a5b090e16b510e6
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
@@ -7,8 +7,13 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: AUTOPURPLE
-    second: {fileID: 2100000, guid: cdccf4edf3796e349975f698f4773000, type: 2}
+      name: PURPLE
+    second: {fileID: 2100000, guid: 1813438427a653d41ba320f0d847f60a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: pasted__pasted__BLACK
+    second: {fileID: 2100000, guid: 012190ec58cfc084fa744e2d638e3b62, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

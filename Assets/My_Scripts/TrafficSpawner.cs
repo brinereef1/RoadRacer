@@ -82,6 +82,16 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private float maxTriggerDistance = 70f;
     [SerializeField] private float minTriggerDistance = 8f;
 
+    [Header("Rear Turn Indicators")]
+    [Tooltip("Exact child name for the vehicle's rear-left indicator GameObject.")]
+    [SerializeField] private string rearLeftIndicatorName = "RearLeft";
+    [Tooltip("Exact child name for the vehicle's rear-right indicator GameObject.")]
+    [SerializeField] private string rearRightIndicatorName = "RearRight";
+    [Tooltip("Seconds between indicator on/off changes. Lower values blink faster.")]
+    [Min(0.05f)] [SerializeField] private float indicatorBlinkInterval = 0.45f;
+    [Tooltip("Print one warning per traffic prefab if either rear indicator child cannot be found.")]
+    [SerializeField] private bool warnIfRearIndicatorsMissing = true;
+
     [Header("Lane Change Range (near the player only)")]
     [Tooltip("When on, only traffic close to the player's car is allowed to start a lane change (including cut-ins). Cars further away just keep driving in their lane until the player gets near.")]
     [SerializeField] private bool onlyNearPlayerChangeLanes = true;
@@ -181,9 +191,15 @@ public class TrafficSpawner : MonoBehaviour
         public float joltTime;
         public float joltSign;
         public float crashDecel;
+        public Transform rearLeftIndicator;
+        public Transform rearRightIndicator;
+        public int indicatorDirection; // -1 = left, +1 = right, 0 = off
+        public float indicatorTimer;
+        public bool indicatorLit;
     }
 
     private readonly Dictionary<int, Queue<GameObject>> pools = new Dictionary<int, Queue<GameObject>>();
+    private readonly HashSet<int> warnedIndicatorPrefabs = new HashSet<int>();
     private readonly List<ActiveCar> active = new List<ActiveCar>();
     private readonly Stack<ActiveCar> freeStates = new Stack<ActiveCar>();
     private readonly List<WallThreat> threats = new List<WallThreat>();
@@ -289,21 +305,40 @@ public class TrafficSpawner : MonoBehaviour
         c.joltSign = Random.value < 0.5f ? -1f : 1f;
     }
 
-    public void OnPlayerCrash(BoxCollider hit, float decel)
+    public void OnPlayerCrash(BoxCollider hit, float decel, bool stopImmediately = false, float forwardSeparation = 0f)
     {
         playerCrashed = true;
+        if (hit == null) return;
+
         ActiveCar c = FindCar(hit.transform);
         if (c == null) return;
 
         c.crashed = true;
-        c.crashDecel = decel;
+        c.crashDecel = stopImmediately ? 0f : decel;
+        StopRearIndicators(c);
+
+        if (stopImmediately)
+        {
+            // Oncoming traffic is pushed forward (away from the player) and frozen at once.
+            c.z += Mathf.Max(0f, forwardSeparation);
+            c.speed = 0f;
+        }
+
         c.changing = false;
+        c.changeT = 0f;
+        c.startX = c.endX = c.x;
         c.signalling = false;
+        c.signalTimer = 0f;
         c.cuttingIn = false;
+        c.pendingCut = false;
         c.aggressive = false;
         c.changesLeft = 0;
         c.yielding = false;
         c.yieldMode = YieldMode.None;
+        c.yieldTimer = 0f;
+
+        // Apply the corrected position immediately; UpdateTraffic will keep this car frozen.
+        ApplyTransform(c);
     }
 
     // The player continued after a crash: the car that was hit disappears and the (frozen) traffic moves on again
@@ -316,6 +351,7 @@ public class TrafficSpawner : MonoBehaviour
         ActiveCar c = FindCar(hit.transform);
         if (c == null) return;
 
+        StopRearIndicators(c);
         c.go.SetActive(false);
         GetPool(c.prefabIndex).Enqueue(c.go);
         c.go = null;
@@ -364,6 +400,7 @@ public class TrafficSpawner : MonoBehaviour
             if (playerCrashed && !c.crashed) continue; // frozen in place until the player resumes
             UpdateSpeed(c, dt);
             UpdateLaneChange(c, dt);
+            UpdateRearIndicatorBlink(c, dt);
         }
 
         for (int i = 0; i < active.Count; i++)
@@ -453,6 +490,7 @@ public class TrafficSpawner : MonoBehaviour
                 c.changing = false;
                 c.cuttingIn = false;
                 c.x = c.endX;
+                StopRearIndicators(c);
                 c.nextChangeTimer = Random.Range(laneChangeCooldown.x, laneChangeCooldown.y);
                 c.triggerTTC = Random.Range(triggerTime.x, triggerTime.y);
             }
@@ -470,6 +508,7 @@ public class TrafficSpawner : MonoBehaviour
             else
             {
                 c.cuttingIn = false;
+                StopRearIndicators(c);
                 c.nextChangeTimer = 0.5f;
             }
             return;
@@ -577,11 +616,13 @@ public class TrafficSpawner : MonoBehaviour
         c.pendingX = newX;
         c.pendingCut = intoPlayerLane;
         c.signalDir = Mathf.Sign(newX - c.x);
+        SetRearIndicatorDirection(c, newX - c.x);
         if (intoPlayerLane) c.cuttingIn = true;
     }
 
     private void StartChange(ActiveCar c, int newLane, float newX, bool intoPlayerLane)
     {
+        SetRearIndicatorDirection(c, newX - c.x);
         c.changing = true;
         c.changeT = 0f;
         c.startX = c.x;
@@ -595,6 +636,95 @@ public class TrafficSpawner : MonoBehaviour
             c.changesLeft = 0;
             cutInCooldownTimer = Random.Range(cutInCooldown.x, cutInCooldown.y);
         }
+    }
+
+    private void CacheRearIndicators(ActiveCar c, GameObject vehicle)
+    {
+        c.rearLeftIndicator = FindChildRecursive(vehicle.transform, rearLeftIndicatorName);
+        c.rearRightIndicator = FindChildRecursive(vehicle.transform, rearRightIndicatorName);
+        StopRearIndicators(c);
+
+        if (warnIfRearIndicatorsMissing &&
+            (c.rearLeftIndicator == null || c.rearRightIndicator == null) &&
+            warnedIndicatorPrefabs.Add(c.prefabIndex))
+        {
+            Debug.LogWarning(
+                $"TrafficSpawner: vehicle prefab '{vehicle.name}' is missing rear indicator child " +
+                $"'{(c.rearLeftIndicator == null ? rearLeftIndicatorName : rearRightIndicatorName)}'. " +
+                "Check the child names in the Rear Turn Indicators section.", this);
+        }
+    }
+
+    private static Transform FindChildRecursive(Transform parent, string childName)
+    {
+        if (parent == null || string.IsNullOrWhiteSpace(childName)) return null;
+
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            Transform child = parent.GetChild(i);
+            if (string.Equals(child.name, childName, System.StringComparison.OrdinalIgnoreCase))
+                return child;
+
+            Transform nested = FindChildRecursive(child, childName);
+            if (nested != null) return nested;
+        }
+
+        return null;
+    }
+
+    private static void SetIndicatorObject(Transform indicator, bool isOn)
+    {
+        if (indicator != null && indicator.gameObject.activeSelf != isOn)
+            indicator.gameObject.SetActive(isOn);
+    }
+
+    private void SetRearIndicatorDirection(ActiveCar c, float lateralDelta)
+    {
+        if (c == null) return;
+
+        c.indicatorDirection = Mathf.Abs(lateralDelta) < 0.001f
+            ? 0
+            : (lateralDelta < 0f ? -1 : 1);
+        c.indicatorTimer = 0f;
+        c.indicatorLit = c.indicatorDirection != 0;
+
+        // Both rear indicators stay illuminated by default. Only the selected
+        // direction is allowed to blink during the lane-change sequence.
+        SetIndicatorObject(c.rearLeftIndicator, true);
+        SetIndicatorObject(c.rearRightIndicator, true);
+    }
+
+    private void UpdateRearIndicatorBlink(ActiveCar c, float dt)
+    {
+        if (c.indicatorDirection == 0 || c.crashed) return;
+
+        c.indicatorTimer += dt;
+        float interval = Mathf.Max(0.05f, indicatorBlinkInterval);
+        while (c.indicatorTimer >= interval)
+        {
+            c.indicatorTimer -= interval;
+            c.indicatorLit = !c.indicatorLit;
+
+            // Keep the non-signalling side steadily illuminated while the
+            // intended side flashes. The indicator direction remains active
+            // from signal delay through the end of the lane-change animation.
+            SetIndicatorObject(c.rearLeftIndicator,
+                c.indicatorDirection == -1 ? c.indicatorLit : true);
+            SetIndicatorObject(c.rearRightIndicator,
+                c.indicatorDirection == 1 ? c.indicatorLit : true);
+        }
+    }
+
+    private void StopRearIndicators(ActiveCar c)
+    {
+        if (c == null) return;
+
+        c.indicatorDirection = 0;
+        c.indicatorTimer = 0f;
+        c.indicatorLit = true;
+        // Idle/default state: both rear lights remain illuminated.
+        SetIndicatorObject(c.rearLeftIndicator, true);
+        SetIndicatorObject(c.rearRightIndicator, true);
     }
 
     private int NearestLane(float x)
@@ -1063,6 +1193,7 @@ public class TrafficSpawner : MonoBehaviour
 
             if (car.go != null)
             {
+                StopRearIndicators(car);
                 car.go.SetActive(false);
                 GetPool(car.prefabIndex).Enqueue(car.go);
             }
@@ -1108,6 +1239,7 @@ public class TrafficSpawner : MonoBehaviour
         c.crashed = false;
         c.joltAmp = 0f;
         c.box = go.GetComponentInChildren<BoxCollider>(true);
+        CacheRearIndicators(c, go);
         c.aggressive = canChange && Random.value < level.cutInChance;
         c.changesLeft = canChange && Random.value < level.laneChangeChance
             ? Random.Range(level.laneChangesPerCar.x, level.laneChangesPerCar.y + 1)
