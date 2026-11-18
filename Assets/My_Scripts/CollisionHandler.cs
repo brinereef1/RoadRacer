@@ -66,6 +66,8 @@ public class CollisionHandler : MonoBehaviour
     [Header("Game Over")]
     [Tooltip("Panel shown after a crash. Auto-found if empty (even when inactive).")]
     [SerializeField] private GameOverUI gameOverUI;
+    [Tooltip("Full-screen shattered-glass UI image. It appears immediately on crash and is hidden when the player resumes.")]
+    [SerializeField] private GameObject shatterGlassImage;
 
     public struct Rect2
     {
@@ -101,33 +103,16 @@ public class CollisionHandler : MonoBehaviour
         if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow>();
         if (scoreManager == null) scoreManager = FindAnyObjectByType<ScoreManager>();
         if (scoreManager != null) scoreManager.RefreshZones();
-
-        // The main crash collider belongs on the same GameObject as CarController and
-        // CollisionHandler. LowScore/HighScore colliders are child-only scoring sensors.
-        // Never select one of those child sensors as the body collider used for game-over.
-        BoxCollider rootBodyBox = GetComponent<BoxCollider>();
-        if (playerBox == null || playerBox.transform != transform || IsClosePassZoneCollider(playerBox))
-        {
-            if (playerBox != null && playerBox.transform != transform)
-            {
-                Debug.LogWarning("CollisionHandler: Player Box was assigned to a child object. " +
-                                 "Using the root GameObject BoxCollider instead; child LowScore/HighScore colliders " +
-                                 "are scoring sensors only and cannot cause Game Over.", this);
-            }
-            playerBox = rootBodyBox;
-        }
-
-        if (playerBox == null)
-        {
-            Debug.LogError("CollisionHandler: no BoxCollider found on the root GameObject. Add the main PlayerBox " +
-                           "to the same GameObject as CarController and CollisionHandler. Child scoring colliders " +
-                           "are intentionally ignored for crash detection.", this);
-        }
+        if (playerBox == null) playerBox = FindBodyBox();
 
         if (cameraFollow != null) camTf = cameraFollow.transform;
         else if (Camera.main != null) camTf = Camera.main.transform;
 
         if (gameOverUI == null) gameOverUI = FindAnyObjectByType<GameOverUI>(FindObjectsInactive.Include);
+
+        // The glass overlay must stay hidden until an actual game-over collision occurs.
+        if (shatterGlassImage != null)
+            shatterGlassImage.SetActive(false);
     }
 
     private void LateUpdate()
@@ -141,11 +126,17 @@ public class CollisionHandler : MonoBehaviour
         if (cinematic) UpdateCinematic();
     }
 
-    private bool IsClosePassZoneCollider(BoxCollider box)
+    private BoxCollider FindBodyBox()
     {
-        if (box == null) return false;
-        if (System.Array.IndexOf(zoneTags, box.gameObject.tag) >= 0) return true;
-        return scoreManager != null && scoreManager.IsScoreZoneCollider(box);
+        foreach (BoxCollider b in GetComponentsInChildren<BoxCollider>())
+        {
+            if (b == null || !b.enabled || !b.gameObject.activeInHierarchy) continue;
+            if (System.Array.IndexOf(zoneTags, b.gameObject.tag) >= 0) continue;
+            if (scoreManager != null && scoreManager.IsScoreZoneCollider(b)) continue;
+            return b;
+        }
+
+        return null;
     }
 
     public static Rect2 GetRect(BoxCollider b)
@@ -238,8 +229,14 @@ public class CollisionHandler : MonoBehaviour
 
     private void BeginCrash(BoxCollider hit)
     {
+        if (crashed) return;
+
         crashed = true;
         crashedInto = hit;
+
+        // Show the shattered-glass overlay immediately, without waiting for the camera cinematic.
+        if (shatterGlassImage != null)
+            shatterGlassImage.SetActive(true);
         startSpeedKmph = Mathf.Max(1f, car.CurrentSpeedKmph);
 
         float speed = car.CurrentSpeedKmph / 3.6f;
@@ -282,6 +279,10 @@ public class CollisionHandler : MonoBehaviour
     public void ResumeAfterCrash()
     {
         if (!crashed) return;
+
+        // Resume removes both the GameOver panel (handled by GameOverUI) and this overlay.
+        if (shatterGlassImage != null)
+            shatterGlassImage.SetActive(false);
 
         StopAllCoroutines();
 

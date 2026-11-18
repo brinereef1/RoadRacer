@@ -2,6 +2,8 @@ using System.Collections;
 using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 public class CarController : MonoBehaviour
 {
@@ -251,6 +253,16 @@ public class CarController : MonoBehaviour
     [Tooltip("UI Image that displays the remaining nitrous charge. Assign a Filled Image from the gameplay HUD.")]
     [SerializeField] private Image nitrousFillImage;
 
+    [TabGroup("Car", "Nitrous")]
+    [Tooltip("Assign the scene's Global Volume that contains the Motion Blur override. Its intensity is controlled automatically during and after nitro.")]
+    [SerializeField] private Volume motionBlurVolume;
+
+    [TabGroup("Car", "Nitrous")]
+    [Tooltip("How quickly Motion Blur follows the nitro speed change. Higher values react faster.")]
+    [MinValue(0.1f)]
+    [SuffixLabel("intensity/s")]
+    [SerializeField] private float nitroMotionBlurFollowSpeed = 5f;
+
     [TabGroup("Car", "Road")]
     [Tooltip("Provides the road width and center.")]
     [SerializeField] private RoadSpawner roadSpawner;
@@ -271,6 +283,10 @@ public class CarController : MonoBehaviour
     private bool isAccelerating;
     private float nitrousRemaining;
     private bool isBoosting;
+    private MotionBlur nitroMotionBlur;
+    private float nitroMotionBlurStartSpeedKmph;
+    private float currentNitroMotionBlurIntensity;
+    private bool nitroMotionBlurWasUsed;
 
     public event System.Action<int, int> GearShifted;
 
@@ -596,8 +612,6 @@ public class CarController : MonoBehaviour
     private float handlingMultiplier = 1f;
     private bool cockpitView;
     private bool crashed;
-    // True only for head-on impacts where the vehicle must stay exactly at the impact position.
-    private bool crashPositionLocked;
     private Transform boundVehicle;
     private Coroutine blinkRoutine;
     private float crashDecelKmph;
@@ -647,6 +661,8 @@ public class CarController : MonoBehaviour
         currentSpeedKmph = baseSpeedKmph;
         nitrousRemaining = nitrousCapacitySeconds;
 
+        CacheNitroMotionBlur();
+
         if (nitrousFillImage != null)
         {
             nitrousFillImage.type = Image.Type.Filled;
@@ -680,7 +696,6 @@ public class CarController : MonoBehaviour
     public void ResumeAfterCrash()
     {
         crashed = false;
-        crashPositionLocked = false;
         crashDecelKmph = 0f;
 
         currentSpeedKmph = Mathf.Max(currentSpeedKmph, baseSpeedKmph);
@@ -887,7 +902,9 @@ public class CarController : MonoBehaviour
 
         if (crashed)
         {
+            isBoosting = false;
             UpdateCrashStop();
+            UpdateNitrousMotionBlur();
             UpdateNitrousUI();
             return;
         }
@@ -922,6 +939,7 @@ public class CarController : MonoBehaviour
 
         UpdateSteerVisuals(currentVelocity);
 
+        UpdateNitrousMotionBlur();
         UpdateNitrousUI();
         wasSteering = input != 0f;
     }
@@ -1005,7 +1023,6 @@ public class CarController : MonoBehaviour
     public void BeginCrashStop(float decelKmph)
     {
         crashed = true;
-        crashPositionLocked = false;
         crashDecelKmph = decelKmph;
         shiftTimer = 0f;
         queuedShift = 0;
@@ -1013,41 +1030,9 @@ public class CarController : MonoBehaviour
         isAccelerating = false;
     }
 
-    /// <summary>Stops the vehicle immediately and locks its position for a head-on collision.</summary>
-    public void BeginImmediateCrashStop()
-    {
-        BeginCrashStop(0f);
-        crashPositionLocked = true;
-        currentSpeedKmph = 0f;
-
-        // Cancel any lateral movement so the car cannot keep sliding after the impact.
-        Vector3 pos = transform.position;
-        steerTarget = pos.x;
-        lateralMid = pos.x;
-        currentVelocity = 0f;
-        lateralMidVelocity = 0f;
-        lastLateralVelocity = 0f;
-        filteredLateralAccel = 0f;
-        blockTimer = 0f;
-        steerLockTimer = 0f;
-        wasSteering = false;
-        pressDuration = 0f;
-    }
-
     private void UpdateCrashStop()
     {
         shiftTimer = Mathf.Max(0f, shiftTimer - Time.deltaTime);
-
-        if (crashPositionLocked)
-        {
-            // Head-on impact: remain exactly where the collision was resolved.
-            currentSpeedKmph = 0f;
-            currentVelocity = 0f;
-            UpdateSteerVisuals(0f);
-            UpdateRpm();
-            return;
-        }
-
         currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, 0f, crashDecelKmph * Time.deltaTime);
 
         Vector3 pos = transform.position;
@@ -1274,8 +1259,17 @@ public class CarController : MonoBehaviour
     private void UpdateNitrousCharge()
     {
         bool nitrousHeld = Input.GetKey(nitrousKey);
+        bool shouldBoost = nitrousHeld && !IsBraking() && nitrousRemaining > 0f;
 
-        isBoosting = nitrousHeld && !IsBraking() && nitrousRemaining > 0f;
+        // Capture the current speed once, at the exact moment a new nitro burst starts.
+        // Motion Blur can then rise in step with the speed gained from this point.
+        if (shouldBoost && !isBoosting)
+        {
+            nitroMotionBlurStartSpeedKmph = currentSpeedKmph;
+            nitroMotionBlurWasUsed = true;
+        }
+
+        isBoosting = shouldBoost;
 
         if (isBoosting)
         {
@@ -1289,6 +1283,94 @@ public class CarController : MonoBehaviour
                 nitrousCapacitySeconds,
                 nitrousRemaining + nitrousRefillRate * Time.deltaTime
             );
+        }
+    }
+
+    private void CacheNitroMotionBlur()
+    {
+        if (motionBlurVolume == null)
+        {
+            Debug.LogWarning("CarController: Assign the Global Volume containing the Motion Blur override to Motion Blur Volume.", this);
+            return;
+        }
+
+        // Accessing Volume.profile creates a runtime instance, so the project asset itself is not modified.
+        VolumeProfile runtimeProfile = motionBlurVolume.profile;
+        if (runtimeProfile == null || !runtimeProfile.TryGet(out nitroMotionBlur))
+        {
+            Debug.LogWarning("CarController: The assigned Volume has no Motion Blur override in its Profile.", this);
+            nitroMotionBlur = null;
+            return;
+        }
+
+        // The override is already enabled in the Volume. We only take control of its intensity value.
+        nitroMotionBlur.intensity.overrideState = true;
+        nitroMotionBlur.intensity.value = 0f;
+        currentNitroMotionBlurIntensity = 0f;
+    }
+
+    private float GetNormalSpeedLimitForCurrentGear()
+    {
+        if (!revLimiter || gearCaps == null || gearCaps.Length == 0)
+            return topSpeedKmph;
+
+        int gearIndex = Mathf.Clamp(currentGear, 1, gearCaps.Length) - 1;
+        return gearCaps[gearIndex];
+    }
+
+    private void UpdateNitrousMotionBlur()
+    {
+        if (nitroMotionBlur == null)
+            return;
+
+        float targetIntensity = 0f;
+
+        if (isBoosting)
+        {
+            // 0 at the speed where nitro was pressed, rising toward 1 as the vehicle
+            // approaches its nitrous top speed. This uses the real speed, not a timer.
+            float speedRange = Mathf.Max(0.01f, nitrousTopSpeedKmph - nitroMotionBlurStartSpeedKmph);
+            targetIntensity = Mathf.Clamp01(
+                (currentSpeedKmph - nitroMotionBlurStartSpeedKmph) / speedRange
+            );
+        }
+        else if (nitroMotionBlurWasUsed)
+        {
+            // Once nitro ends, the blur follows the remaining speed above the current
+            // normal gear limit. It naturally returns to 0 as the car loses its boost speed.
+            float normalLimit = GetNormalSpeedLimitForCurrentGear();
+            float boostedLimit = Mathf.Max(normalLimit + 0.01f, nitrousTopSpeedKmph);
+            targetIntensity = Mathf.Clamp01(
+                (currentSpeedKmph - normalLimit) / (boostedLimit - normalLimit)
+            );
+
+            // Never let the blur build up again after nitro has stopped.
+            targetIntensity = Mathf.Min(targetIntensity, currentNitroMotionBlurIntensity);
+        }
+
+        currentNitroMotionBlurIntensity = Mathf.MoveTowards(
+            currentNitroMotionBlurIntensity,
+            targetIntensity,
+            nitroMotionBlurFollowSpeed * Time.deltaTime
+        );
+
+        nitroMotionBlur.intensity.value = Mathf.Clamp01(currentNitroMotionBlurIntensity);
+
+        if (!isBoosting && currentNitroMotionBlurIntensity <= 0.001f)
+        {
+            currentNitroMotionBlurIntensity = 0f;
+            nitroMotionBlur.intensity.value = 0f;
+            nitroMotionBlurWasUsed = false;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (nitroMotionBlur != null)
+        {
+            nitroMotionBlur.intensity.value = 0f;
+            currentNitroMotionBlurIntensity = 0f;
+            nitroMotionBlurWasUsed = false;
         }
     }
 

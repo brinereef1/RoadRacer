@@ -3812,12 +3812,12 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 170720942}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 179677180}
+  m_Father: {fileID: 1352818735}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
@@ -3984,7 +3984,6 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 170720943}
   - {fileID: 719533274}
   - {fileID: 2124983321}
   - {fileID: 1357117314}
@@ -4021,7 +4020,6 @@ MonoBehaviour:
   nitroFormat: '{0}'
   closePassFormat: '{0}'
   distanceFormat: '{0}'
-  overtakeFormat: '{0}'
   totalText: {fileID: 1092878028}
   totalFormat: '{0}'
   walletText: {fileID: 0}
@@ -20933,6 +20931,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VehicleSceneSetup
   vehicleParentObjectName: MainCar
   fallbackVehicleName: 
+  lowScoreTag: LowScore
+  highScoreTag: HighScore
+  enableSensorColliders: 1
 --- !u!65 &863190147
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -20996,7 +20997,7 @@ MonoBehaviour:
   car: {fileID: 863190150}
   traffic: {fileID: 1300435154}
   cameraFollow: {fileID: 330585548}
-  scoreManager: {fileID: 0}
+  scoreManager: {fileID: 1225707400}
   playerBox: {fileID: 863190147}
   zoneTags:
   - LowScore
@@ -21032,6 +21033,7 @@ MonoBehaviour:
   extraImmunityTime: 0.5
   cameraReturnTime: 0.8
   gameOverUI: {fileID: 179677181}
+  shatterGlassImage: {fileID: 170720942}
 --- !u!114 &863190150
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -21112,6 +21114,8 @@ MonoBehaviour:
   nitrousCapacitySeconds: 3
   nitrousRefillRate: 0.5
   nitrousFillImage: {fileID: 1799120604}
+  motionBlurVolume: {fileID: 832575518}
+  nitroMotionBlurFollowSpeed: 5
   roadSpawner: {fileID: 1273846589}
   steerSpeed: 8
   realisticLateralMotion: 1
@@ -29841,8 +29845,6 @@ MonoBehaviour:
   distanceInterval: 50
   distancePoints: 1
   oncomingClosePassMultiplier: 2
-  overtakePoints: 5
-  overtakeMargin: 1
   lowScoreZoneCollider: {fileID: 0}
   lowScoreTag: LowScore
   lowScorePoints: 100
@@ -29863,10 +29865,7 @@ MonoBehaviour:
   popupPrefab: {fileID: 2154503534217088728, guid: d16adb6086ef63644ad8eb5c2eb33728, type: 3}
   popupParent: {fileID: 1352818735}
   closePassPopupFormat: CLOSE BY +{0}
-  overtakePopupFormat: OVERTAKE +{0}
   comboWindow: 0.3
-  showOvertakePopups: 1
-  overtakePopupPosition: {x: 0.5, y: 0.72}
   closePassPopupPosition: {x: 0.5, y: 0.58}
   logPopupSetupWarnings: 1
   pooledReuseDistance: 40
@@ -31381,6 +31380,13 @@ MonoBehaviour:
   baseTriggerDistance: 25
   maxTriggerDistance: 70
   minTriggerDistance: 8
+  rearLeftIndicatorName: RearLeft
+  rearRightIndicatorName: RearRight
+  indicatorBlinkInterval: 0.45
+  rearRunningLightColor: {r: 1, g: 0, b: 0, a: 1}
+  rearTurnIndicatorColor: {r: 1, g: 0.72, b: 0.05, a: 1}
+  rearLampEmissionMultiplier: 2.5
+  warnIfRearIndicatorsMissing: 1
   onlyNearPlayerChangeLanes: 1
   laneChangeRangeAhead: 70
   laneChangeRangeAheadSeconds: 2.5
@@ -32580,6 +32586,7 @@ RectTransform:
   - {fileID: 1896997729}
   - {fileID: 499373070}
   - {fileID: 2031131211}
+  - {fileID: 170720943}
   - {fileID: 179677180}
   - {fileID: 2120093512}
   m_Father: {fileID: 0}

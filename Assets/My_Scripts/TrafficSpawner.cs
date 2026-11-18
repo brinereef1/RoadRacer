@@ -89,6 +89,12 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private string rearRightIndicatorName = "RearRight";
     [Tooltip("Seconds between indicator on/off changes. Lower values blink faster.")]
     [Min(0.05f)] [SerializeField] private float indicatorBlinkInterval = 0.45f;
+    [Tooltip("Rear light colour during normal driving and after a lane change.")]
+    [SerializeField] private Color rearRunningLightColor = Color.red;
+    [Tooltip("Amber/yellow colour used by the active turn indicator.")]
+    [SerializeField] private Color rearTurnIndicatorColor = new Color(1f, 0.72f, 0.05f, 1f);
+    [Tooltip("Emission brightness multiplier for indicator meshes that use an emission colour.")]
+    [Min(0f)] [SerializeField] private float rearLampEmissionMultiplier = 2.5f;
     [Tooltip("Print one warning per traffic prefab if either rear indicator child cannot be found.")]
     [SerializeField] private bool warnIfRearIndicatorsMissing = true;
 
@@ -191,12 +197,24 @@ public class TrafficSpawner : MonoBehaviour
         public float joltTime;
         public float joltSign;
         public float crashDecel;
-        public Transform rearLeftIndicator;
-        public Transform rearRightIndicator;
-        public int indicatorDirection; // -1 = left, +1 = right, 0 = off
+        public RearLampVisual rearLeftIndicator;
+        public RearLampVisual rearRightIndicator;
+        public int indicatorDirection; // -1 = left, +1 = right, 0 = idle
         public float indicatorTimer;
         public bool indicatorLit;
     }
+
+    private sealed class RearLampVisual
+    {
+        public Transform root;
+        public Light[] lights;
+        public Renderer[] renderers;
+        public MaterialPropertyBlock propertyBlock;
+    }
+
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     private readonly Dictionary<int, Queue<GameObject>> pools = new Dictionary<int, Queue<GameObject>>();
     private readonly HashSet<int> warnedIndicatorPrefabs = new HashSet<int>();
@@ -640,8 +658,11 @@ public class TrafficSpawner : MonoBehaviour
 
     private void CacheRearIndicators(ActiveCar c, GameObject vehicle)
     {
-        c.rearLeftIndicator = FindChildRecursive(vehicle.transform, rearLeftIndicatorName);
-        c.rearRightIndicator = FindChildRecursive(vehicle.transform, rearRightIndicatorName);
+        Transform left = FindChildRecursive(vehicle.transform, rearLeftIndicatorName);
+        Transform right = FindChildRecursive(vehicle.transform, rearRightIndicatorName);
+
+        c.rearLeftIndicator = CreateRearLampVisual(left);
+        c.rearRightIndicator = CreateRearLampVisual(right);
         StopRearIndicators(c);
 
         if (warnIfRearIndicatorsMissing &&
@@ -653,6 +674,19 @@ public class TrafficSpawner : MonoBehaviour
                 $"'{(c.rearLeftIndicator == null ? rearLeftIndicatorName : rearRightIndicatorName)}'. " +
                 "Check the child names in the Rear Turn Indicators section.", this);
         }
+    }
+
+    private static RearLampVisual CreateRearLampVisual(Transform root)
+    {
+        if (root == null) return null;
+
+        return new RearLampVisual
+        {
+            root = root,
+            lights = root.GetComponentsInChildren<Light>(true),
+            renderers = root.GetComponentsInChildren<Renderer>(true),
+            propertyBlock = new MaterialPropertyBlock()
+        };
     }
 
     private static Transform FindChildRecursive(Transform parent, string childName)
@@ -672,10 +706,43 @@ public class TrafficSpawner : MonoBehaviour
         return null;
     }
 
-    private static void SetIndicatorObject(Transform indicator, bool isOn)
+    private void ApplyRearLamp(RearLampVisual lamp, bool isOn, Color color)
     {
-        if (indicator != null && indicator.gameObject.activeSelf != isOn)
-            indicator.gameObject.SetActive(isOn);
+        if (lamp == null) return;
+
+        // Keep the lamp GameObject active. We enable/disable its Light components and
+        // darken/tint any bulb renderers, avoiding activation side effects on the prefab.
+        if (lamp.root != null && !lamp.root.gameObject.activeSelf)
+            lamp.root.gameObject.SetActive(true);
+
+        if (lamp.lights != null)
+        {
+            for (int i = 0; i < lamp.lights.Length; i++)
+            {
+                Light light = lamp.lights[i];
+                if (light == null) continue;
+
+                light.color = color;
+                light.enabled = isOn;
+            }
+        }
+
+        if (lamp.renderers == null) return;
+
+        Color visibleColor = isOn ? color : Color.black;
+        Color emissionColor = isOn ? color * rearLampEmissionMultiplier : Color.black;
+
+        for (int i = 0; i < lamp.renderers.Length; i++)
+        {
+            Renderer renderer = lamp.renderers[i];
+            if (renderer == null) continue;
+
+            renderer.GetPropertyBlock(lamp.propertyBlock);
+            lamp.propertyBlock.SetColor(BaseColorId, visibleColor);
+            lamp.propertyBlock.SetColor(ColorId, visibleColor);
+            lamp.propertyBlock.SetColor(EmissionColorId, emissionColor);
+            renderer.SetPropertyBlock(lamp.propertyBlock);
+        }
     }
 
     private void SetRearIndicatorDirection(ActiveCar c, float lateralDelta)
@@ -686,12 +753,24 @@ public class TrafficSpawner : MonoBehaviour
             ? 0
             : (lateralDelta < 0f ? -1 : 1);
         c.indicatorTimer = 0f;
-        c.indicatorLit = c.indicatorDirection != 0;
+        c.indicatorLit = true;
 
-        // Both rear indicators stay illuminated by default. Only the selected
-        // direction is allowed to blink during the lane-change sequence.
-        SetIndicatorObject(c.rearLeftIndicator, true);
-        SetIndicatorObject(c.rearRightIndicator, true);
+        if (c.indicatorDirection == -1)
+        {
+            // Turning left: left is amber/on initially, right is off.
+            ApplyRearLamp(c.rearLeftIndicator, true, rearTurnIndicatorColor);
+            ApplyRearLamp(c.rearRightIndicator, false, rearRunningLightColor);
+        }
+        else if (c.indicatorDirection == 1)
+        {
+            // Turning right: right is amber/on initially, left is off.
+            ApplyRearLamp(c.rearLeftIndicator, false, rearRunningLightColor);
+            ApplyRearLamp(c.rearRightIndicator, true, rearTurnIndicatorColor);
+        }
+        else
+        {
+            StopRearIndicators(c);
+        }
     }
 
     private void UpdateRearIndicatorBlink(ActiveCar c, float dt)
@@ -705,13 +784,16 @@ public class TrafficSpawner : MonoBehaviour
             c.indicatorTimer -= interval;
             c.indicatorLit = !c.indicatorLit;
 
-            // Keep the non-signalling side steadily illuminated while the
-            // intended side flashes. The indicator direction remains active
-            // from signal delay through the end of the lane-change animation.
-            SetIndicatorObject(c.rearLeftIndicator,
-                c.indicatorDirection == -1 ? c.indicatorLit : true);
-            SetIndicatorObject(c.rearRightIndicator,
-                c.indicatorDirection == 1 ? c.indicatorLit : true);
+            if (c.indicatorDirection == -1)
+            {
+                ApplyRearLamp(c.rearLeftIndicator, c.indicatorLit, rearTurnIndicatorColor);
+                ApplyRearLamp(c.rearRightIndicator, false, rearRunningLightColor);
+            }
+            else
+            {
+                ApplyRearLamp(c.rearLeftIndicator, false, rearRunningLightColor);
+                ApplyRearLamp(c.rearRightIndicator, c.indicatorLit, rearTurnIndicatorColor);
+            }
         }
     }
 
@@ -722,9 +804,10 @@ public class TrafficSpawner : MonoBehaviour
         c.indicatorDirection = 0;
         c.indicatorTimer = 0f;
         c.indicatorLit = true;
-        // Idle/default state: both rear lights remain illuminated.
-        SetIndicatorObject(c.rearLeftIndicator, true);
-        SetIndicatorObject(c.rearRightIndicator, true);
+
+        // Idle/default state: both rear lamps glow red. No lane-change signal is active.
+        ApplyRearLamp(c.rearLeftIndicator, true, rearRunningLightColor);
+        ApplyRearLamp(c.rearRightIndicator, true, rearRunningLightColor);
     }
 
     private int NearestLane(float x)
