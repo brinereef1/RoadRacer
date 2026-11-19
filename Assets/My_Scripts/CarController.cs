@@ -263,6 +263,10 @@ public class CarController : MonoBehaviour
     [SuffixLabel("intensity/s")]
     [SerializeField] private float nitroMotionBlurFollowSpeed = 5f;
 
+    [TabGroup("Car", "Crash")]
+    [Tooltip("Explosion particle system played once when a crash begins.")]
+    [SerializeField] private ParticleSystem explosionParticleSystem;
+
     [TabGroup("Car", "Road")]
     [Tooltip("Provides the road width and center.")]
     [SerializeField] private RoadSpawner roadSpawner;
@@ -322,6 +326,9 @@ public class CarController : MonoBehaviour
     [ShowIf("@UnityEngine.Application.isPlaying")]
     [ShowInInspector, ReadOnly]
     public bool IsBoosting => isBoosting;
+
+    /// <summary>0 to 1 nitro speed effect value, shared with camera effects such as speed streaks.</summary>
+    public float NitroEffectIntensity => currentNitroMotionBlurIntensity;
 
     [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
@@ -1028,6 +1035,16 @@ public class CarController : MonoBehaviour
         queuedShift = 0;
         isBoosting = false;
         isAccelerating = false;
+
+        // Activate the explosion object if needed, then play its particle system.
+        if (explosionParticleSystem != null)
+        {
+            GameObject explosionObject = explosionParticleSystem.gameObject;
+            if (!explosionObject.activeSelf)
+                explosionObject.SetActive(true);
+
+            explosionParticleSystem.Play(true);
+        }
     }
 
     private void UpdateCrashStop()
@@ -1320,9 +1337,8 @@ public class CarController : MonoBehaviour
 
     private void UpdateNitrousMotionBlur()
     {
-        if (nitroMotionBlur == null)
-            return;
-
+        // Calculate this even when no Motion Blur Volume is assigned. Camera effects
+        // (speed streaks) can use the same speed-synchronised nitro intensity.
         float targetIntensity = 0f;
 
         if (isBoosting)
@@ -1354,7 +1370,8 @@ public class CarController : MonoBehaviour
             nitroMotionBlurFollowSpeed * Time.deltaTime
         );
 
-        nitroMotionBlur.intensity.value = Mathf.Clamp01(currentNitroMotionBlurIntensity);
+        if (nitroMotionBlur != null)
+            nitroMotionBlur.intensity.value = Mathf.Clamp01(currentNitroMotionBlurIntensity);
 
         if (!isBoosting && currentNitroMotionBlurIntensity <= 0.001f)
         {
@@ -1367,11 +1384,10 @@ public class CarController : MonoBehaviour
     private void OnDisable()
     {
         if (nitroMotionBlur != null)
-        {
             nitroMotionBlur.intensity.value = 0f;
-            currentNitroMotionBlurIntensity = 0f;
-            nitroMotionBlurWasUsed = false;
-        }
+
+        currentNitroMotionBlurIntensity = 0f;
+        nitroMotionBlurWasUsed = false;
     }
 
     private void BuildEngineTables()

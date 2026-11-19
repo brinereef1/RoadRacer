@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using Sirenix.OdinInspector;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class CameraFollow : MonoBehaviour
 {
@@ -180,6 +182,51 @@ public class CameraFollow : MonoBehaviour
     [SuffixLabel("s")]
     [SerializeField] private float speedFovSmoothing = 0.35f;
 
+    [TabGroup("Camera", "Speed Streaks")]
+    [Tooltip("Show thin radial speed streaks near the screen edges while nitro speed is increasing or still elevated.")]
+    [SerializeField] private bool enableSpeedStreaks = true;
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [Range(8, 80)]
+    [SerializeField] private int speedStreakCount = 36;
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [SerializeField] private Color speedStreakColor = new Color(0.65f, 0.9f, 1f, 1f);
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [Range(0f, 1f)]
+    [SerializeField] private float speedStreakMaxOpacity = 0.6f;
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [Tooltip("How quickly the streak overlay fades in and out.")]
+    [MinValue(0.1f)]
+    [SerializeField] private float speedStreakFadeSpeed = 4f;
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [Tooltip("How far streaks travel outward from the screen center, in UI pixels per second, at minimum and maximum nitro intensity.")]
+    [SerializeField] private Vector2 speedStreakTravelSpeed = new Vector2(450f, 1500f);
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [Tooltip("Random streak length in UI pixels.")]
+    [SerializeField] private Vector2 speedStreakLength = new Vector2(45f, 115f);
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [Tooltip("Random streak thickness in UI pixels.")]
+    [SerializeField] private Vector2 speedStreakThickness = new Vector2(1.2f, 2.5f);
+
+    [TabGroup("Camera", "Speed Streaks")]
+    [ShowIf("enableSpeedStreaks")]
+    [Tooltip("Streaks spawn within this distance from the screen edges.")]
+    [MinValue(20f)]
+    [SerializeField] private float speedStreakSpawnDepth = 180f;
+
     [TabGroup("Camera", "Roll")]
     [Tooltip("Enable rolling the camera on Z based on the car body's lean.")]
     [SerializeField] private bool enableCameraRoll = true;
@@ -208,6 +255,20 @@ public class CameraFollow : MonoBehaviour
     private float speedFov;
     private float speedFovVelocity;
     private float rollSign = 1f;
+
+    private sealed class SpeedStreak
+    {
+        public RectTransform rect;
+        public Vector2 direction;
+        public float distance;
+        public float length;
+    }
+
+    private readonly List<SpeedStreak> speedStreaks = new List<SpeedStreak>();
+    private Canvas speedStreakCanvas;
+    private CanvasGroup speedStreakCanvasGroup;
+    private Sprite speedStreakSprite;
+    private float currentSpeedStreakIntensity;
 
     private float returnTimer;
     private float returnDuration = 1f;
@@ -238,6 +299,9 @@ public class CameraFollow : MonoBehaviour
         if (cam != null) baseFov = cam.fieldOfView;
 
         if (car != null) car.GearShifted += OnGearShifted;
+
+        if (enableSpeedStreaks)
+            CreateSpeedStreaks();
     }
 
     // Inside view shows the cockpit model, every other view shows the body model.
@@ -252,6 +316,12 @@ public class CameraFollow : MonoBehaviour
     void OnDestroy()
     {
         if (car != null) car.GearShifted -= OnGearShifted;
+
+        if (speedStreakCanvas != null)
+            Destroy(speedStreakCanvas.gameObject);
+
+        if (speedStreakSprite != null)
+            Destroy(speedStreakSprite);
     }
 
     void OnDisable()
@@ -261,6 +331,8 @@ public class CameraFollow : MonoBehaviour
         kickVelocity = 0f;
         speedFov = 0f;
         speedFovVelocity = 0f;
+        currentSpeedStreakIntensity = 0f;
+        if (speedStreakCanvasGroup != null) speedStreakCanvasGroup.alpha = 0f;
         if (cam != null && baseFov > 0f) cam.fieldOfView = baseFov;
     }
 
@@ -329,6 +401,161 @@ public class CameraFollow : MonoBehaviour
 
             speedFov = Mathf.SmoothDamp(speedFov, speedTarget, ref speedFovVelocity, speedFovSmoothing);
             cam.fieldOfView = baseFov + speedFov + kick * shiftKickFov;
+        }
+
+        UpdateSpeedStreaks();
+    }
+
+    private void CreateSpeedStreaks()
+    {
+        GameObject canvasObject = new GameObject(
+            "Runtime Speed Streaks Canvas",
+            typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+
+        speedStreakCanvas = canvasObject.GetComponent<Canvas>();
+        speedStreakCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        speedStreakCanvas.overrideSorting = true;
+        speedStreakCanvas.sortingOrder = -1; // Keep the streaks behind normal HUD canvases.
+
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        GraphicRaycaster raycaster = canvasObject.GetComponent<GraphicRaycaster>();
+        raycaster.enabled = false;
+
+        GameObject layerObject = new GameObject("Speed Streak Layer", typeof(RectTransform), typeof(CanvasGroup));
+        RectTransform layerRect = layerObject.GetComponent<RectTransform>();
+        layerRect.SetParent(canvasObject.transform, false);
+        layerRect.anchorMin = Vector2.zero;
+        layerRect.anchorMax = Vector2.one;
+        layerRect.offsetMin = Vector2.zero;
+        layerRect.offsetMax = Vector2.zero;
+        layerRect.pivot = new Vector2(0.5f, 0.5f);
+
+        speedStreakCanvasGroup = layerObject.GetComponent<CanvasGroup>();
+        speedStreakCanvasGroup.alpha = 0f;
+        speedStreakCanvasGroup.interactable = false;
+        speedStreakCanvasGroup.blocksRaycasts = false;
+
+        // Resolve the overlay's dimensions before placing the first batch of streaks.
+        Canvas.ForceUpdateCanvases();
+        Vector2 initialScreenSize = layerRect.rect.size;
+
+        speedStreakSprite = Sprite.Create(
+            Texture2D.whiteTexture,
+            new Rect(0f, 0f, 1f, 1f),
+            new Vector2(0.5f, 0.5f),
+            100f);
+
+        speedStreaks.Clear();
+        for (int i = 0; i < speedStreakCount; i++)
+        {
+            GameObject streakObject = new GameObject(
+                $"Speed Streak {i + 1:00}", typeof(RectTransform), typeof(Image));
+
+            RectTransform rect = streakObject.GetComponent<RectTransform>();
+            rect.SetParent(layerRect, false);
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+
+            Image image = streakObject.GetComponent<Image>();
+            image.sprite = speedStreakSprite;
+            image.color = speedStreakColor;
+            image.raycastTarget = false;
+
+            float length = Random.Range(
+                Mathf.Min(speedStreakLength.x, speedStreakLength.y),
+                Mathf.Max(speedStreakLength.x, speedStreakLength.y));
+            float thickness = Random.Range(
+                Mathf.Min(speedStreakThickness.x, speedStreakThickness.y),
+                Mathf.Max(speedStreakThickness.x, speedStreakThickness.y));
+            rect.sizeDelta = new Vector2(length, thickness);
+
+            Vector2 direction = Random.insideUnitCircle.normalized;
+            if (direction.sqrMagnitude < 0.001f) direction = Vector2.right;
+
+            SpeedStreak streak = new SpeedStreak
+            {
+                rect = rect,
+                direction = direction,
+                length = length,
+                distance = 0f
+            };
+
+            speedStreaks.Add(streak);
+            ResetSpeedStreak(streak, initialScreenSize, true);
+        }
+    }
+
+    private void ResetSpeedStreak(SpeedStreak streak, Vector2 screenSize, bool randomDirection)
+    {
+        if (randomDirection)
+        {
+            streak.direction = Random.insideUnitCircle.normalized;
+            if (streak.direction.sqrMagnitude < 0.001f) streak.direction = Vector2.right;
+        }
+
+        float edgeDistance = GetDistanceToScreenEdge(streak.direction, screenSize);
+        float depth = Random.Range(0f, Mathf.Max(1f, speedStreakSpawnDepth));
+        streak.distance = Mathf.Max(0f, edgeDistance - depth);
+
+        float angle = Mathf.Atan2(streak.direction.y, streak.direction.x) * Mathf.Rad2Deg;
+        streak.rect.localRotation = Quaternion.Euler(0f, 0f, angle);
+        streak.rect.anchoredPosition = streak.direction * streak.distance;
+    }
+
+    private static float GetDistanceToScreenEdge(Vector2 direction, Vector2 screenSize)
+    {
+        float halfWidth = Mathf.Max(1f, screenSize.x * 0.5f);
+        float halfHeight = Mathf.Max(1f, screenSize.y * 0.5f);
+
+        float xDistance = Mathf.Abs(direction.x) > 0.0001f
+            ? halfWidth / Mathf.Abs(direction.x)
+            : float.PositiveInfinity;
+        float yDistance = Mathf.Abs(direction.y) > 0.0001f
+            ? halfHeight / Mathf.Abs(direction.y)
+            : float.PositiveInfinity;
+
+        return Mathf.Min(xDistance, yDistance);
+    }
+
+    private void UpdateSpeedStreaks()
+    {
+        if (speedStreakCanvasGroup == null || speedStreaks.Count == 0)
+            return;
+
+        float targetIntensity = enableSpeedStreaks && car != null
+            ? Mathf.Clamp01(car.NitroEffectIntensity)
+            : 0f;
+
+        currentSpeedStreakIntensity = Mathf.MoveTowards(
+            currentSpeedStreakIntensity,
+            targetIntensity,
+            speedStreakFadeSpeed * Time.deltaTime);
+
+        speedStreakCanvasGroup.alpha = currentSpeedStreakIntensity * speedStreakMaxOpacity;
+        if (currentSpeedStreakIntensity <= 0.001f)
+            return;
+
+        Vector2 screenSize = ((RectTransform)speedStreakCanvas.transform).rect.size;
+        float travelSpeed = Mathf.Lerp(
+            speedStreakTravelSpeed.x,
+            speedStreakTravelSpeed.y,
+            currentSpeedStreakIntensity);
+
+        for (int i = 0; i < speedStreaks.Count; i++)
+        {
+            SpeedStreak streak = speedStreaks[i];
+            float edgeDistance = GetDistanceToScreenEdge(streak.direction, screenSize);
+            streak.distance += travelSpeed * Time.deltaTime;
+
+            if (streak.distance > edgeDistance + streak.length)
+                ResetSpeedStreak(streak, screenSize, true);
+            else
+                streak.rect.anchoredPosition = streak.direction * streak.distance;
         }
     }
 
