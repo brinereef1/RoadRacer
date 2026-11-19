@@ -15,6 +15,13 @@ public class MainMenuUIManager : MonoBehaviour
 
     public Transform VehicleParent => vehicleParentObject != null ? vehicleParentObject.transform : null;
 
+    /// <summary>The vehicle that is currently shown in the showroom.</summary>
+    public Transform CurrentVehicleTransform =>
+        currentVehicleIndex >= 0 && currentVehicleIndex < vehicleTransforms.Count ? vehicleTransforms[currentVehicleIndex] : null;
+
+    /// <summary>The showroom camera component (used for the upgrade effect's camera punch).</summary>
+    public Camera VehicleCamera => vehicleSelectionCamera != null ? vehicleSelectionCamera.GetComponent<Camera>() : null;
+
     public string CurrentVehicleName =>
         vehicles != null && currentVehicleIndex >= 0 && currentVehicleIndex < vehicles.Count
             ? vehicles[currentVehicleIndex].vehicleName

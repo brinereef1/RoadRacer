@@ -34,11 +34,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 13bd6baa63019934286fd4e3d1931cc7, type: 3}
+        m_Texture: {fileID: 2800000, guid: 5a4d750995e3d2a40bf0daa5ee1650f6, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: f615d59c84686cf4eae578a21f1fb2ed, type: 3}
+        m_Texture: {fileID: 2800000, guid: 0358f633024b54546aa94f8c3a56429e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -58,7 +58,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _EmissionMap:
-        m_Texture: {fileID: 2800000, guid: 561bedeefa57cf8408905a925bc32488, type: 3}
+        m_Texture: {fileID: 2800000, guid: 024939cec91d6d542892a3d0a97817b2, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _METALNESS_MAP:
@@ -66,11 +66,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 13bd6baa63019934286fd4e3d1931cc7, type: 3}
+        m_Texture: {fileID: 2800000, guid: 5a4d750995e3d2a40bf0daa5ee1650f6, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
-        m_Texture: {fileID: 2800000, guid: f648d477ae85bd64d975bab561ae2089, type: 3}
+        m_Texture: {fileID: 2800000, guid: b705279e31e70fa4098a0607753ce392, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NORMAL_MAP:
@@ -82,7 +82,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _OcclusionMap:
-        m_Texture: {fileID: 2800000, guid: eea69f7409beee648ae138d1da51f8e4, type: 3}
+        m_Texture: {fileID: 2800000, guid: 9786c6d03765b8348a7183091a4859d1, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _ParallaxMap:

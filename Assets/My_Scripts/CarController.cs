@@ -619,6 +619,7 @@ public class CarController : MonoBehaviour
     private float handlingMultiplier = 1f;
     private bool cockpitView;
     private bool crashed;
+    private bool crashPositionLocked;
     private Transform boundVehicle;
     private Coroutine blinkRoutine;
     private float crashDecelKmph;
@@ -703,6 +704,7 @@ public class CarController : MonoBehaviour
     public void ResumeAfterCrash()
     {
         crashed = false;
+        crashPositionLocked = false;
         crashDecelKmph = 0f;
 
         currentSpeedKmph = Mathf.Max(currentSpeedKmph, baseSpeedKmph);
@@ -1030,6 +1032,7 @@ public class CarController : MonoBehaviour
     public void BeginCrashStop(float decelKmph)
     {
         crashed = true;
+        crashPositionLocked = false;
         crashDecelKmph = decelKmph;
         shiftTimer = 0f;
         queuedShift = 0;
@@ -1047,9 +1050,42 @@ public class CarController : MonoBehaviour
         }
     }
 
+    /// <summary>Stops the player vehicle immediately and keeps it fixed at the collision point.</summary>
+    public void BeginImmediateCrashStop()
+    {
+        BeginCrashStop(0f);
+        crashPositionLocked = true;
+        currentSpeedKmph = 0f;
+
+        // Cancel all movement so neither forward motion nor lane-change momentum
+        // can carry the player through the traffic vehicle on a later frame.
+        Vector3 position = transform.position;
+        steerTarget = position.x;
+        lateralMid = position.x;
+        currentVelocity = 0f;
+        lateralMidVelocity = 0f;
+        lastLateralVelocity = 0f;
+        filteredLateralAccel = 0f;
+        blockTimer = 0f;
+        steerLockTimer = 0f;
+        wasSteering = false;
+        pressDuration = 0f;
+        currentWheelSteer = 0f;
+        UpdateRpm();
+    }
+
     private void UpdateCrashStop()
     {
         shiftTimer = Mathf.Max(0f, shiftTimer - Time.deltaTime);
+
+        if (crashPositionLocked)
+        {
+            currentSpeedKmph = 0f;
+            currentVelocity = 0f;
+            UpdateRpm();
+            return;
+        }
+
         currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, 0f, crashDecelKmph * Time.deltaTime);
 
         Vector3 pos = transform.position;

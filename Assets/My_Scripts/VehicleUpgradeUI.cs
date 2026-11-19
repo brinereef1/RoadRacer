@@ -54,6 +54,12 @@ public class VehicleUpgradeUI : MonoBehaviour
     [SerializeField] private TMP_Text totalCostText;
     [SerializeField] private string totalCostFormat = "Cost: {0}";
 
+    [Header("Effects")]
+    [Tooltip("Celebration effects when the upgrade is confirmed. Created automatically with default settings if empty.")]
+    [SerializeField] private UpgradeEffects effects;
+    [Tooltip("Seconds the Cost text takes to count down to 0 after confirming.")]
+    [Min(0f)] [SerializeField] private float costCountDownTime = 0.6f;
+
     [Header("Text")]
     [SerializeField] private Color pendingColor = new Color(1f, 0.85f, 0.2f);
 
@@ -63,6 +69,7 @@ public class VehicleUpgradeUI : MonoBehaviour
     private Color[] normalColors;
     private bool garageOpen;
     private Coroutine fadeRoutine;
+    private Coroutine costRoutine;
 
     private void Awake()
     {
@@ -82,6 +89,9 @@ public class VehicleUpgradeUI : MonoBehaviour
         if (confirmButton != null) confirmButton.onClick.AddListener(Confirm);
         if (resetButton != null) resetButton.onClick.AddListener(ResetAll);
         if (garageButton != null) garageButton.onClick.AddListener(ToggleGarage);
+
+        if (effects == null) effects = FindAnyObjectByType<UpgradeEffects>();
+        if (effects == null) effects = new GameObject("UpgradeEffects").AddComponent<UpgradeEffects>();
     }
 
     private void OnEnable()
@@ -100,6 +110,7 @@ public class VehicleUpgradeUI : MonoBehaviour
 
     private void OnDisable()
     {
+        costRoutine = null;
         CoinWallet.Changed -= OnCoinsChanged;
         if (menu != null) menu.VehicleChanged -= Refresh;
         SetGarage(false, true);
@@ -222,12 +233,81 @@ public class VehicleUpgradeUI : MonoBehaviour
         int cost = PendingCost();
         if (cost <= 0 || !CoinWallet.TrySpend(cost)) return;
 
+        bool[] upgraded = new bool[slots.Length];
         for (int i = 0; i < slots.Length; i++)
         {
+            upgraded[i] = pending[i] > saved[i];
             VehicleUpgrades.SetLevel(vehicle, slots[i].stat, pending[i]);
             saved[i] = pending[i];
         }
         VehicleUpgrades.Save();
+        UpdateUI();
+
+        PlayConfirmEffects(upgraded, cost);
+    }
+
+    // The celebration: sparks, ring, glow and a size punch on the vehicle, a camera punch, and the upgraded stats
+    // light up one after another while the cost counts down.
+    private void PlayConfirmEffects(bool[] upgraded, int cost)
+    {
+        if (effects == null) return;
+
+        Transform vehicleTransform = menu != null ? menu.CurrentVehicleTransform : null;
+        Camera showroomCamera = menu != null ? menu.VehicleCamera : null;
+
+        effects.PlayVehicle(vehicleTransform, showroomCamera);
+        effects.PlayScreenFlash();
+        effects.PlayBanner();
+
+        if (confirmButton != null) effects.PunchUI(confirmButton.transform, 0f, 0.12f);
+
+        float delay = 0.1f;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (!upgraded[i]) continue;
+
+            StatSlot slot = slots[i];
+
+            if (slot.fillImage != null)
+            {
+                effects.FlashGraphic(slot.fillImage, effects.HighlightColor, 0.7f, delay);
+                effects.PunchUI(slot.fillImage.transform, delay, 0.08f);
+            }
+
+            if (slot.valueText != null)
+            {
+                effects.FlashGraphic(slot.valueText, effects.AccentColor, 0.9f, delay);
+                effects.PunchUI(slot.valueText.transform, delay, 0.35f);
+            }
+
+            delay += 0.12f;
+        }
+
+        if (coinsText != null)
+        {
+            effects.FlashGraphic(coinsText, effects.AccentColor, 0.8f, 0.05f);
+            effects.PunchUI(coinsText.transform, 0.05f, 0.2f);
+        }
+
+        if (totalCostText != null && costCountDownTime > 0f && isActiveAndEnabled)
+        {
+            if (costRoutine != null) StopCoroutine(costRoutine);
+            costRoutine = StartCoroutine(CostCountDown(cost));
+        }
+    }
+
+    private IEnumerator CostCountDown(int from)
+    {
+        float t = 0f;
+        while (t < costCountDownTime)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / costCountDownTime));
+            totalCostText.text = string.Format(totalCostFormat, Mathf.RoundToInt(Mathf.Lerp(from, 0f, k)));
+            yield return null;
+        }
+
+        costRoutine = null;
         UpdateUI();
     }
 
@@ -281,6 +361,6 @@ public class VehicleUpgradeUI : MonoBehaviour
         if (confirmButton != null) confirmButton.interactable = pendingCost > 0;
         if (resetButton != null) resetButton.interactable = anyLevel;
         if (coinsText != null) coinsText.text = string.Format(coinsFormat, CoinWallet.Coins - pendingCost);
-        if (totalCostText != null) totalCostText.text = string.Format(totalCostFormat, pendingCost);
+        if (totalCostText != null && costRoutine == null) totalCostText.text = string.Format(totalCostFormat, pendingCost);
     }
 }
