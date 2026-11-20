@@ -155,6 +155,20 @@ public class CameraFollow : MonoBehaviour
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
+    [Tooltip("Upshift: while the clutch is in and the speed falls, the camera lunges forward by this fraction of a full kick. " +
+             "When the clutch is released the camera gets the full kick back. 0 = no dip.")]
+    [Range(0f, 1.5f)]
+    [SerializeField] private float shiftDipKick = 0.55f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
+    [Tooltip("Short engine-engage vibration of the camera when the clutch is released (meters). 0 = none.")]
+    [Min(0f)]
+    [SuffixLabel("m")]
+    [SerializeField] private float shiftKickShake = 0.05f;
+
+    [TabGroup("Camera", "Shift Kick")]
+    [ShowIf("enableShiftKick")]
     [Tooltip("Spring stiffness. Higher = snappier kick.")]
     [MinValue(1)]
     [SerializeField] private float shiftKickStiffness = 120f;
@@ -255,6 +269,7 @@ public class CameraFollow : MonoBehaviour
     private float speedFov;
     private float speedFovVelocity;
     private float rollSign = 1f;
+    private float shiftShake;
 
     private sealed class SpeedStreak
     {
@@ -298,7 +313,11 @@ public class CameraFollow : MonoBehaviour
         cam = GetComponent<Camera>();
         if (cam != null) baseFov = cam.fieldOfView;
 
-        if (car != null) car.GearShifted += OnGearShifted;
+        if (car != null)
+        {
+            car.GearShifted += OnGearShifted;
+            car.ShiftCompleted += OnShiftCompleted;
+        }
 
         if (enableSpeedStreaks)
             CreateSpeedStreaks();
@@ -315,7 +334,11 @@ public class CameraFollow : MonoBehaviour
 
     void OnDestroy()
     {
-        if (car != null) car.GearShifted -= OnGearShifted;
+        if (car != null)
+        {
+            car.GearShifted -= OnGearShifted;
+            car.ShiftCompleted -= OnShiftCompleted;
+        }
 
         if (speedStreakCanvas != null)
             Destroy(speedStreakCanvas.gameObject);
@@ -329,6 +352,7 @@ public class CameraFollow : MonoBehaviour
         RemoveKick();
         kick = 0f;
         kickVelocity = 0f;
+        shiftShake = 0f;
         speedFov = 0f;
         speedFovVelocity = 0f;
         currentSpeedStreakIntensity = 0f;
@@ -355,16 +379,31 @@ public class CameraFollow : MonoBehaviour
         positionVelocity = Vector3.zero;
     }
 
+    private float GearKickScale(int from, int to)
+    {
+        // Low gears kick harder than high gears.
+        float gearT = car != null && car.GearCount > 2 ? Mathf.Clamp01((Mathf.Min(from, to) - 1f) / (car.GearCount - 2f)) : 0f;
+        return Mathf.Lerp(lowGearKickBoost, 1f, gearT);
+    }
+
+    // The clutch goes in. Upshift: the speed starts to fall, so the camera lunges slightly forward.
+    // Downshift: engine braking, the camera lunges forward.
     private void OnGearShifted(int from, int to)
     {
         if (!enableShiftKick) return;
 
-        // Low gears kick harder than high gears.
-        float gearT = car != null && car.GearCount > 2 ? Mathf.Clamp01((Mathf.Min(from, to) - 1f) / (car.GearCount - 2f)) : 0f;
-        float gearScale = Mathf.Lerp(lowGearKickBoost, 1f, gearT);
-
-        kickVelocity += (to > from ? 1f : -1f) * KickImpulse * shiftKickStrength * gearScale;
+        float scale = KickImpulse * shiftKickStrength * GearKickScale(from, to);
+        kickVelocity -= to > from ? scale * shiftDipKick : scale;
         rollSign = -rollSign;
+    }
+
+    // The clutch is released. The power comes back with a punch: the camera is thrown back, with a short vibration.
+    private void OnShiftCompleted(int from, int to)
+    {
+        if (!enableShiftKick || to <= from) return;
+
+        kickVelocity += KickImpulse * shiftKickStrength * GearKickScale(from, to);
+        shiftShake = 1f;
     }
 
     private void RemoveKick()
@@ -388,6 +427,15 @@ public class CameraFollow : MonoBehaviour
         }
 
         appliedKickPos = -transform.forward * (kick * shiftKickDistance);
+
+        if (shiftShake > 0f)
+        {
+            shiftShake = Mathf.Max(0f, shiftShake - dt * 3.5f);
+            float n = Time.time * 45f;
+            float sx = (Mathf.PerlinNoise(n, 0.13f) * 2f - 1f) * shiftShake * shiftKickShake;
+            float sy = (Mathf.PerlinNoise(0.57f, n) * 2f - 1f) * shiftShake * shiftKickShake;
+            appliedKickPos += transform.right * sx + transform.up * sy;
+        }
         appliedKickRot = Quaternion.Euler(-kick * shiftKickPitch, 0f, kick * shiftKickRoll * rollSign);
 
         transform.position += appliedKickPos;

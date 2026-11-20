@@ -16,6 +16,14 @@ public class TrafficSpawner : MonoBehaviour
 
     [Header("Traffic")]
     [SerializeField] private GameObject[] trafficPrefabs;
+
+    [Header("Vehicle Frequency")]
+    [Tooltip("Traffic prefabs whose name is this (or starts with this, case does not matter, e.g. AUTO, Auto_01, AUTO (1)) appear more often than the others.")]
+    [SerializeField] private string frequentVehicleName = "AUTO";
+    [Tooltip("How many times more often than a normal vehicle the frequent vehicle is picked. 1 = same as the others, 4 = four times as often.")]
+    [Min(1f)] [SerializeField] private float frequentVehicleWeight = 4f;
+    [Tooltip("Prints which prefabs were matched and the expected share, and then the real share every 50 spawns, so you can check the setting.")]
+    [SerializeField] private bool logFrequentVehicleShare = true;
     [SerializeField] private Transform target;
     [SerializeField] private float spawnY = 0f;
     [SerializeField] private float facingYaw = 0f;
@@ -217,6 +225,12 @@ public class TrafficSpawner : MonoBehaviour
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     private readonly Dictionary<int, Queue<GameObject>> pools = new Dictionary<int, Queue<GameObject>>();
+    private float[] prefabWeights;
+    private float prefabWeightTotal;
+    private string weightedForName;
+    private float weightedForValue;
+    private int spawnPicks;
+    private int frequentPicks;
     private readonly HashSet<int> warnedIndicatorPrefabs = new HashSet<int>();
     private readonly List<ActiveCar> active = new List<ActiveCar>();
     private readonly Stack<ActiveCar> freeStates = new Stack<ActiveCar>();
@@ -1167,7 +1181,7 @@ public class TrafficSpawner : MonoBehaviour
             if (IsSpawnClear(carController.GetLaneCenterX(lane), nextOncomingZ))
             {
                 float kmph = Random.Range(oncomingSpeedKmph.x, oncomingSpeedKmph.y);
-                SpawnCar(Random.Range(0, trafficPrefabs.Length), lane, nextOncomingZ, kmph * KmphToUnits, Archetype.Normal, -1);
+                SpawnCar(PickPrefabIndex(), lane, nextOncomingZ, kmph * KmphToUnits, Archetype.Normal, -1);
             }
             nextOncomingZ += Random.Range(oncomingSpawnGapZ.x, oncomingSpawnGapZ.y) / density;
         }
@@ -1192,7 +1206,7 @@ public class TrafficSpawner : MonoBehaviour
             if (TryPickLane(nextSpawnZ, out int lane))
             {
                 Archetype type = RollArchetype();
-                SpawnCar(Random.Range(0, trafficPrefabs.Length), lane, nextSpawnZ, RollSpeed(type), type);
+                SpawnCar(PickPrefabIndex(), lane, nextSpawnZ, RollSpeed(type), type);
             }
             nextSpawnZ += Random.Range(spawnGapZ.x, spawnGapZ.y) / density;
         }
@@ -1218,7 +1232,7 @@ public class TrafficSpawner : MonoBehaviour
             if (!IsSpawnClear(carController.GetLaneCenterX(lane), zz)) continue;
 
             float speed = baseKmph * Random.Range(0.95f, 1.05f) * KmphToUnits;
-            ActiveCar c = SpawnCar(Random.Range(0, trafficPrefabs.Length), lane, zz, speed, Archetype.Normal);
+            ActiveCar c = SpawnCar(PickPrefabIndex(), lane, zz, speed, Archetype.Normal);
             if (c == null) continue;
 
             c.aggressive = false;
@@ -1332,6 +1346,82 @@ public class TrafficSpawner : MonoBehaviour
         go.SetActive(true);
         active.Add(c);
         return c;
+    }
+
+    private bool IsFrequentVehicle(GameObject prefab)
+    {
+        if (prefab == null || string.IsNullOrWhiteSpace(frequentVehicleName)) return false;
+
+        string prefabName = prefab.name.Trim();
+        string target = frequentVehicleName.Trim();
+        return prefabName.Equals(target, System.StringComparison.OrdinalIgnoreCase) ||
+               prefabName.StartsWith(target, System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The weights are rebuilt whenever the name or the weight changes, also while the game is running.
+    private void RebuildPrefabWeights()
+    {
+        prefabWeights = new float[trafficPrefabs.Length];
+        prefabWeightTotal = 0f;
+        weightedForName = frequentVehicleName;
+        weightedForValue = frequentVehicleWeight;
+        spawnPicks = 0;
+        frequentPicks = 0;
+
+        float frequentTotal = 0f;
+        System.Text.StringBuilder matched = new System.Text.StringBuilder();
+
+        for (int i = 0; i < trafficPrefabs.Length; i++)
+        {
+            bool frequent = IsFrequentVehicle(trafficPrefabs[i]);
+            prefabWeights[i] = frequent ? Mathf.Max(1f, frequentVehicleWeight) : 1f;
+            prefabWeightTotal += prefabWeights[i];
+
+            if (frequent)
+            {
+                frequentTotal += prefabWeights[i];
+                if (matched.Length > 0) matched.Append(", ");
+                matched.Append(trafficPrefabs[i].name);
+            }
+        }
+
+        if (frequentTotal <= 0f)
+        {
+            if (!string.IsNullOrWhiteSpace(frequentVehicleName))
+                Debug.LogWarning($"TrafficSpawner: no traffic prefab is named '{frequentVehicleName}', so no vehicle is spawned more often. " +
+                                 "Check the prefab names in Traffic Prefabs.", this);
+            return;
+        }
+
+        if (logFrequentVehicleShare)
+            Debug.Log($"TrafficSpawner: frequent vehicle '{frequentVehicleName}' matched [{matched}] with weight {frequentVehicleWeight:0.#}. " +
+                      $"Expected share of spawns: {frequentTotal / prefabWeightTotal * 100f:0}%", this);
+    }
+
+    // Picks which vehicle to spawn. The "frequent" vehicle (AUTO) has a higher weight.
+    private int PickPrefabIndex()
+    {
+        if (prefabWeights == null || prefabWeights.Length != trafficPrefabs.Length ||
+            weightedForName != frequentVehicleName || !Mathf.Approximately(weightedForValue, frequentVehicleWeight))
+            RebuildPrefabWeights();
+
+        int picked = prefabWeights.Length - 1;
+        float roll = Random.value * prefabWeightTotal;
+        for (int i = 0; i < prefabWeights.Length; i++)
+        {
+            roll -= prefabWeights[i];
+            if (roll <= 0f) { picked = i; break; }
+        }
+
+        if (logFrequentVehicleShare)
+        {
+            spawnPicks++;
+            if (IsFrequentVehicle(trafficPrefabs[picked])) frequentPicks++;
+            if (spawnPicks % 50 == 0)
+                Debug.Log($"TrafficSpawner: '{frequentVehicleName}' was {frequentPicks} of the last {spawnPicks} spawns ({frequentPicks * 100f / spawnPicks:0}%).", this);
+        }
+
+        return picked;
     }
 
     private Queue<GameObject> GetPool(int prefabIndex)

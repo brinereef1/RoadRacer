@@ -38,6 +38,21 @@ public class MainMenuUIManager : MonoBehaviour
         public string themeName;
         public Sprite previewImage;
         public string sceneName;
+
+        [Header("Skybox per time of day")]
+        public Material daySkybox;
+        public Material afternoonSkybox;
+        public Material nightSkybox;
+
+        public Material SkyboxFor(TimeOfDay time)
+        {
+            switch (time)
+            {
+                case TimeOfDay.Afternoon: return afternoonSkybox;
+                case TimeOfDay.Night: return nightSkybox;
+                default: return daySkybox;
+            }
+        }
     }
 
     [Serializable]
@@ -53,6 +68,8 @@ public class MainMenuUIManager : MonoBehaviour
     [Header("Panels")]
     [SerializeField] private CanvasGroup mainMenuPanel;
     [SerializeField] private CanvasGroup themeSelectionPanel;
+    [Tooltip("Optional. The panel between theme and vehicle selection with the Day / Afternoon / Night buttons. Leave empty to skip this step.")]
+    [SerializeField] private CanvasGroup timeOfDayPanel;
     [SerializeField] private CanvasGroup vehicleSelectionPanel;
 
 
@@ -73,6 +90,17 @@ public class MainMenuUIManager : MonoBehaviour
     [Header("Available Themes")]
     [SerializeField] private List<ThemeData> themes = new();
 
+
+    [Header("Time Of Day Selection UI")]
+    [SerializeField] private Button dayButton;
+    [SerializeField] private Button afternoonButton;
+    [SerializeField] private Button nightButton;
+
+    [Header("Time Of Day Light Settings")]
+    [Tooltip("Directional light Filter and Temperature for each time of day. The skybox of each time is set per theme in Available Themes.")]
+    [SerializeField] private TimeOfDayPreset dayPreset = new TimeOfDayPreset { filter = Color.white, temperature = 5000f };
+    [SerializeField] private TimeOfDayPreset afternoonPreset = new TimeOfDayPreset { filter = Color.white, temperature = 2500f };
+    [SerializeField] private TimeOfDayPreset nightPreset = new TimeOfDayPreset { filter = new Color32(0x56, 0x79, 0x9B, 255), temperature = 20000f };
 
     [Header("Vehicle Selection UI")]
     [SerializeField] private CanvasGroup vehicleInfoGroup;
@@ -153,6 +181,11 @@ public class MainMenuUIManager : MonoBehaviour
     private void Awake()
     {
         SelectedVehicleName = null;
+        TimeOfDaySelection.Clear();
+
+        if (dayButton != null) dayButton.onClick.AddListener(SelectDay);
+        if (afternoonButton != null) afternoonButton.onClick.AddListener(SelectAfternoon);
+        if (nightButton != null) nightButton.onClick.AddListener(SelectNight);
 
         playButton.onClick.AddListener(Play);
         exitButton.onClick.AddListener(Exit);
@@ -175,6 +208,9 @@ public class MainMenuUIManager : MonoBehaviour
         mainMenuPanel.blocksRaycasts = true;
 
         InitializeHiddenPanel(themeSelectionPanel);
+
+        if (timeOfDayPanel != null)
+            InitializeHiddenPanel(timeOfDayPanel);
 
         InitializeHiddenPanel(vehicleSelectionPanel);
 
@@ -261,6 +297,10 @@ public class MainMenuUIManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (dayButton != null) dayButton.onClick.RemoveListener(SelectDay);
+        if (afternoonButton != null) afternoonButton.onClick.RemoveListener(SelectAfternoon);
+        if (nightButton != null) nightButton.onClick.RemoveListener(SelectNight);
+
         playButton.onClick.RemoveListener(Play);
         exitButton.onClick.RemoveListener(Exit);
 
@@ -523,9 +563,41 @@ public class MainMenuUIManager : MonoBehaviour
 
         currentVehicleIndex = 0;
 
-        StartCoroutine(
-            SwitchPanels(themeSelectionPanel, vehicleSelectionPanel)
-        );
+        if (timeOfDayPanel != null)
+        {
+            // Theme -> time of day -> vehicle
+            StartCoroutine(SwitchPanels(themeSelectionPanel, timeOfDayPanel));
+            return;
+        }
+
+        TimeOfDaySelection.Clear();
+        StartCoroutine(SwitchPanels(themeSelectionPanel, vehicleSelectionPanel));
+    }
+
+    private void SelectDay() { SelectTime(TimeOfDay.Day); }
+    private void SelectAfternoon() { SelectTime(TimeOfDay.Afternoon); }
+    private void SelectNight() { SelectTime(TimeOfDay.Night); }
+
+    // Remembers the chosen time of day (light settings + the skybox of the selected theme) and opens vehicle selection.
+    private void SelectTime(TimeOfDay time)
+    {
+        if (isTransitioning || timeOfDayPanel == null)
+            return;
+
+        if (themes == null || themes.Count == 0)
+            return;
+
+        TimeOfDayPreset preset = time == TimeOfDay.Night ? nightPreset
+                               : time == TimeOfDay.Afternoon ? afternoonPreset
+                               : dayPreset;
+
+        Material skybox = themes[currentThemeIndex].SkyboxFor(time);
+
+        TimeOfDaySelection.Set(time, preset, skybox);
+
+        Debug.Log($"Time of day: {time} (theme {themes[currentThemeIndex].themeName}, skybox {(skybox != null ? skybox.name : "none")})");
+
+        StartCoroutine(SwitchPanels(timeOfDayPanel, vehicleSelectionPanel));
     }
 
 

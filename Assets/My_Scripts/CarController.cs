@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.UI;
@@ -133,9 +134,10 @@ public class CarController : MonoBehaviour
     [SerializeField] private int gearCount = 5;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("Top speed of 1st gear as a fraction of the car's top speed (0.5 = 1st gear tops out at half of top speed). " +
-             "The other gears are spaced evenly (like a real gearbox) from this value up to the car's top speed, " +
-             "so the LAST gear is the one that reaches the max top speed. Never goes below base speed.")]
+    [Tooltip("Top speed of 1st gear as a fraction of the car's top speed. The top speeds of the other gears are spaced in EQUAL STEPS " +
+             "from there up to the car's top speed, so the LAST gear reaches the max top speed. " +
+             "Example: top speed 140 and 0.714 give 100 / 110 / 120 / 130 / 140 for 5 gears. " +
+             "1st gear never goes below base speed (+15%).")]
     [Range(0.1f, 0.95f)]
     [SerializeField] private float firstGearTopSpeedFraction = 0.5f;
 
@@ -152,22 +154,20 @@ public class CarController : MonoBehaviour
     [SerializeField] private KeyCode shiftDownKey = KeyCode.G;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("Clutch time of a shift (seconds). No engine power is delivered during it.")]
-    [MinValue(0)]
+    [Tooltip("How long an upshift takes (seconds). While the clutch is in, no engine power is delivered and the speed falls to the normal " +
+             "(no throttle) speed. A downshift takes 60% of this time.")]
+    [MinValue(0.05f)]
     [SuffixLabel("s")]
-    [SerializeField] private float shiftDuration = 0.15f;
+    [SerializeField] private float shiftClutchTime = 0.45f;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("A shift key pressed during a shift is remembered this long and applied when the shift ends.")]
-    [MinValue(0)]
-    [SuffixLabel("s")]
-    [SerializeField] private float shiftBufferTime = 0.3f;
+    [Tooltip("The upshift key only works while the throttle (or nitro) is held. Turn off to allow upshifts without it.")]
+    [SerializeField] private bool requireThrottleToUpshift = true;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("Speed lost while the clutch is in during a shift (km/h per second).")]
-    [MinValue(0)]
-    [SuffixLabel("km/h/s")]
-    [SerializeField] private float shiftDragKmph = 8f;
+    [Tooltip("The upshift key only works once the car has reached this fraction of the current gear's top speed (0.97 = within 3%).")]
+    [Range(0.5f, 1f)]
+    [SerializeField] private float upshiftThresholdFraction = 0.97f;
 
     [TabGroup("Car", "Gears")]
     [Tooltip("Each gear stops accelerating at its own top speed (redline). This is what makes every gear raise your top speed. Turn off to let every gear reach top speed.")]
@@ -200,18 +200,28 @@ public class CarController : MonoBehaviour
     private bool loggedNitrousTopSpeed;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("Sudden X tilt (pitch) of the body kicked in on each gear shift (degrees).")]
+    [Tooltip("Upshift: the nose dips forward by this much while the speed falls (degrees). A downshift lurches the nose forward the same way.")]
     [SuffixLabel("deg")]
-    [SerializeField] private float shiftTiltAngle = 2.5f;
+    [SerializeField] private float shiftDipPitch = 2.2f;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("How fast the shift pitch settles back to level (degrees per second).")]
-    [MinValue(0)]
-    [SuffixLabel("deg/s")]
-    [SerializeField] private float shiftTiltRecoverSpeed = 25f;
+    [Tooltip("Upshift: when the clutch is released the nose kicks UP by about this much (the car squats as the power comes back) and then settles (degrees).")]
+    [SuffixLabel("deg")]
+    [SerializeField] private float shiftSurgePitch = 4f;
 
     [TabGroup("Car", "Gears")]
-    [Tooltip("Minor X tilt (pitch) of the body held while accelerating (degrees).")]
+    [Tooltip("How quickly the body springs back and forth during shifts (cycles per second).")]
+    [Range(1f, 8f)]
+    [SuffixLabel("Hz")]
+    [SerializeField] private float shiftPitchFrequency = 3.2f;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Damping of the body spring. Lower = more wobble after the kick, 1 = no wobble.")]
+    [Range(0.2f, 1.2f)]
+    [SerializeField] private float shiftPitchDamping = 0.4f;
+
+    [TabGroup("Car", "Gears")]
+    [Tooltip("Nose-up squat of the body held while accelerating (degrees).")]
     [SuffixLabel("deg")]
     [SerializeField] private float accelTiltAngle = 2f;
 
@@ -263,6 +273,10 @@ public class CarController : MonoBehaviour
     [SuffixLabel("intensity/s")]
     [SerializeField] private float nitroMotionBlurFollowSpeed = 5f;
 
+    [TabGroup("Car", "Nitrous")]
+    [Tooltip("Flames at the NitroExhaust object(s) of the selected vehicle. They are built in code and grow and shrink with the nitro speed.")]
+    [SerializeField] private NitroExhaustSettings nitroExhaust = new NitroExhaustSettings();
+
     [TabGroup("Car", "Crash")]
     [Tooltip("Explosion particle system played once when a crash begins.")]
     [SerializeField] private ParticleSystem explosionParticleSystem;
@@ -278,8 +292,12 @@ public class CarController : MonoBehaviour
     private float currentSpeedKmph;
     private int currentGear = 1;
     private float shiftTimer;
-    private int queuedShift;
-    private float queuedShiftTimer;
+    private float shiftTotalTime;
+    private float shiftStartSpeed;
+    private float shiftTargetSpeed;
+    private bool shiftDipping;
+    private int shiftFromGear;
+    private float pitchVelocity;
     private float displayRpm;
     private float rpmVelocity;
     private float currentPitch;
@@ -287,12 +305,24 @@ public class CarController : MonoBehaviour
     private bool isAccelerating;
     private float nitrousRemaining;
     private bool isBoosting;
+    private readonly List<NitroExhaustEffect> nitroExhaustEffects = new List<NitroExhaustEffect>();
+    private bool nitroExhaustSearched;
     private MotionBlur nitroMotionBlur;
     private float nitroMotionBlurStartSpeedKmph;
     private float currentNitroMotionBlurIntensity;
     private bool nitroMotionBlurWasUsed;
 
+    /// <summary>Fired when a shift starts (the clutch goes in).</summary>
     public event System.Action<int, int> GearShifted;
+
+    /// <summary>Fired when a shift ends (the clutch is released and the power comes back).</summary>
+    public event System.Action<int, int> ShiftCompleted;
+
+    /// <summary>True when pressing the upshift key would work right now (handy for a HUD "SHIFT!" hint).</summary>
+    public bool UpshiftReady =>
+        !crashed && gearCaps != null && shiftTimer <= 0f && currentGear < gearCount &&
+        (!requireThrottleToUpshift || IsThrottleHeld()) &&
+        currentSpeedKmph >= GearLimitSpeed(currentGear) * upshiftThresholdFraction;
 
     [FoldoutGroup("Debug Runtime")]
     [ShowIf("@UnityEngine.Application.isPlaying")]
@@ -713,7 +743,9 @@ public class CarController : MonoBehaviour
         rpmVelocity = 0f;
 
         shiftTimer = 0f;
-        queuedShift = 0;
+        shiftDipping = false;
+        currentPitch = 0f;
+        pitchVelocity = 0f;
         blockTimer = 0f;
         steerLockTimer = 0f;
         blockDir = 0;
@@ -794,6 +826,93 @@ public class CarController : MonoBehaviour
         ApplyCockpitState();
     }
 
+    private static string NormalizeName(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(value.Length);
+        for (int i = 0; i < value.Length; i++)
+            if (char.IsLetterOrDigit(value[i])) sb.Append(char.ToLowerInvariant(value[i]));
+        return sb.ToString();
+    }
+
+    private static string PathUnder(Transform root, Transform t)
+    {
+        string path = t.name;
+        for (Transform p = t.parent; p != null && p != root; p = p.parent) path = p.name + "/" + path;
+        return path;
+    }
+
+    // Builds the nitro flames at every object named like Nitro Exhaust Name inside the given root (the selected vehicle,
+    // or the whole car when no vehicle was bound). Names are compared ignoring case, spaces and symbols, so
+    // "NitroExhaust", "Nitro Exhaust", "nitro_exhaust" and "NitroExhaust (1)" all match.
+    private void SetupNitroExhaust(Transform searchRoot)
+    {
+        nitroExhaustSearched = true;
+
+        for (int i = 0; i < nitroExhaustEffects.Count; i++) nitroExhaustEffects[i].Dispose();
+        nitroExhaustEffects.Clear();
+
+        if (searchRoot == null || nitroExhaust == null || !nitroExhaust.enabled) return;
+
+        string target = NormalizeName(nitroExhaust.exhaustName);
+        if (target.Length == 0) return;
+
+        System.Text.StringBuilder found = new System.Text.StringBuilder();
+        System.Text.StringBuilder similar = new System.Text.StringBuilder();
+
+        foreach (Transform t in searchRoot.GetComponentsInChildren<Transform>(true))
+        {
+            if (t == searchRoot) continue;
+
+            string n = NormalizeName(t.name);
+            if (n == target || n.StartsWith(target))
+            {
+                // The flames can only show while the exhaust object is active.
+                if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+
+                nitroExhaustEffects.Add(NitroExhaustEffect.Create(t, transform, nitroExhaust));
+                if (found.Length > 0) found.Append(", ");
+                found.Append(PathUnder(searchRoot, t));
+            }
+            else if (n.Contains("nitro") || n.Contains("exhaust"))
+            {
+                if (similar.Length > 0) similar.Append(", ");
+                similar.Append(PathUnder(searchRoot, t));
+            }
+        }
+
+        if (nitroExhaustEffects.Count > 0)
+        {
+            Debug.Log($"CarController: nitro flames created on {nitroExhaustEffects.Count} object(s) under '{searchRoot.name}': {found}. " +
+                      $"Hold {nitroExhaust.previewKey} to preview them.", this);
+            return;
+        }
+
+        Debug.LogWarning($"CarController: no '{nitroExhaust.exhaustName}' object was found under '{searchRoot.name}', so there are no nitro flames." +
+                         (similar.Length > 0 ? $" Objects with 'nitro' or 'exhaust' in the name: {similar}." : " No object with 'nitro' or 'exhaust' in its name exists there either."), this);
+    }
+
+    // The flame follows the nitro speed intensity: it starts at a base size when nitro is pressed, grows as the speed climbs,
+    // and dies down when nitro ends. Sparks, haze and glow linger a little and fade with the extra speed.
+    private void UpdateNitroExhaust()
+    {
+        // The first time, look for the exhaust in the selected vehicle (or the whole car if no vehicle was bound),
+        // so it also works when the scene is started without the menu.
+        if (!nitroExhaustSearched) SetupNitroExhaust(boundVehicle != null ? boundVehicle : transform);
+
+        if (nitroExhaustEffects.Count == 0) return;
+
+        bool preview = nitroExhaust.previewKey != KeyCode.None && Input.GetKey(nitroExhaust.previewKey);
+        bool burning = (isBoosting || preview) && !crashed;
+        float speedIntensity = preview && !isBoosting ? 1f : Mathf.Clamp01(currentNitroMotionBlurIntensity);
+        float flameTarget = burning ? Mathf.Lerp(nitroExhaust.minimumWhileBoosting, 1f, speedIntensity) : 0f;
+        float afterglowTarget = burning ? 1f : (crashed ? 0f : speedIntensity);
+
+        for (int i = 0; i < nitroExhaustEffects.Count; i++)
+            nitroExhaustEffects[i].Tick(flameTarget, afterglowTarget, burning, Time.deltaTime);
+    }
+
     private void ApplyCockpitState()
     {
         if (boundVehicle == null) return;
@@ -836,6 +955,7 @@ public class CarController : MonoBehaviour
 
         CaptureVisualBases();
         ApplyCockpitState();
+        SetupNitroExhaust(vehicle);
         ApplyUpgrades(vehicle.name);
     }
 
@@ -915,6 +1035,7 @@ public class CarController : MonoBehaviour
             UpdateCrashStop();
             UpdateNitrousMotionBlur();
             UpdateNitrousUI();
+            UpdateNitroExhaust();
             return;
         }
 
@@ -950,6 +1071,7 @@ public class CarController : MonoBehaviour
 
         UpdateNitrousMotionBlur();
         UpdateNitrousUI();
+        UpdateNitroExhaust();
         wasSteering = input != 0f;
     }
 
@@ -1035,7 +1157,7 @@ public class CarController : MonoBehaviour
         crashPositionLocked = false;
         crashDecelKmph = decelKmph;
         shiftTimer = 0f;
-        queuedShift = 0;
+        shiftDipping = false;
         isBoosting = false;
         isAccelerating = false;
 
@@ -1171,9 +1293,16 @@ public class CarController : MonoBehaviour
 
     private void ApplyCarOrientation()
     {
-        currentPitch = Mathf.MoveTowards(currentPitch, 0f, shiftTiltRecoverSpeed * Time.deltaTime);
+        // Body pitch from gear shifts is a spring: the nose dips while the speed falls, then kicks up when the clutch
+        // is released and settles with a little wobble. Positive pitch = nose down.
+        float pitchDt = Mathf.Min(Time.deltaTime, 0.05f);
+        float pitchTarget = shiftDipping && shiftTimer > 0f ? shiftDipPitch : 0f;
+        float pitchOmega = PitchOmega;
+        pitchVelocity += (pitchOmega * pitchOmega * (pitchTarget - currentPitch) - 2f * shiftPitchDamping * pitchOmega * pitchVelocity) * pitchDt;
+        currentPitch += pitchVelocity * pitchDt;
 
-        float targetAccelPitch = isAccelerating ? accelTiltAngle : 0f;
+        // The car squats (nose up) while the engine is pulling, but not while the clutch is in.
+        float targetAccelPitch = isAccelerating && shiftTimer <= 0f ? -accelTiltAngle : 0f;
         currentAccelPitch = Mathf.MoveTowards(currentAccelPitch, targetAccelPitch, accelTiltSpeed * Time.deltaTime);
 
         Vector3 impact = ImpactOffset();
@@ -1223,7 +1352,10 @@ public class CarController : MonoBehaviour
         bool throttle = Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey);
         bool brake = IsBraking();
 
+        bool wasShifting = shiftTimer > 0f;
         shiftTimer = Mathf.Max(0f, shiftTimer - Time.deltaTime);
+        if (wasShifting && shiftTimer <= 0f) CompleteGearShift();
+
         UpdateNitrousCharge();
         HandleManualGearInput();
 
@@ -1272,8 +1404,13 @@ public class CarController : MonoBehaviour
             currentSpeedKmph = Mathf.MoveTowards(currentSpeedKmph, baseSpeedKmph, idleRate * Time.deltaTime);
         }
 
-        if (shiftTimer > 0f && !brake && currentSpeedKmph > baseSpeedKmph)
-            currentSpeedKmph = Mathf.Max(baseSpeedKmph, currentSpeedKmph - shiftDragKmph * Time.deltaTime);
+        // Upshift: while the clutch is in, the speed falls smoothly to the normal (no throttle) speed.
+        if (shiftDipping && shiftTimer > 0f)
+        {
+            float progress = 1f - shiftTimer / Mathf.Max(shiftTotalTime, 0.0001f);
+            float dipSpeed = Mathf.Lerp(shiftStartSpeed, shiftTargetSpeed, Mathf.SmoothStep(0f, 1f, progress));
+            currentSpeedKmph = Mathf.Min(currentSpeedKmph, dipSpeed);
+        }
 
         CheckTopSpeedLogs();
         UpdateRpm();
@@ -1412,7 +1549,7 @@ public class CarController : MonoBehaviour
         if (!isBoosting && currentNitroMotionBlurIntensity <= 0.001f)
         {
             currentNitroMotionBlurIntensity = 0f;
-            nitroMotionBlur.intensity.value = 0f;
+            if (nitroMotionBlur != null) nitroMotionBlur.intensity.value = 0f;
             nitroMotionBlurWasUsed = false;
         }
     }
@@ -1442,7 +1579,7 @@ public class CarController : MonoBehaviour
         }
 
         // Each gear gets its own top speed. 1st gear is the lowest, the last gear reaches the car's top speed,
-        // and the gears in between are spaced by a constant ratio like a real gearbox.
+        // and the gears in between are spaced in equal steps (e.g. 100 / 110 / 120 / 130 / 140).
         float top = Mathf.Max(topSpeedKmph, 1f);
         float first = Mathf.Clamp(top * firstGearTopSpeedFraction, Mathf.Min(baseSpeedKmph * 1.15f, top), top);
 
@@ -1452,7 +1589,7 @@ public class CarController : MonoBehaviour
         for (int i = 0; i < gearCount; i++)
         {
             float t = gearCount > 1 ? i / (gearCount - 1f) : 1f;
-            gearCaps[i] = first * Mathf.Pow(top / first, t);
+            gearCaps[i] = Mathf.Lerp(first, top, t);
             gearPull[i] = gearCaps[0] / gearCaps[i];
         }
 
@@ -1496,52 +1633,90 @@ public class CarController : MonoBehaviour
         return torqueCurve.Evaluate(Mathf.InverseLerp(idleRpm, redlineRpm, SpeedToRpm()));
     }
 
+    private float PitchOmega => 2f * Mathf.PI * shiftPitchFrequency;
+
+    private bool IsThrottleHeld()
+    {
+        return (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey) || isBoosting) && !IsBraking();
+    }
+
     private void StartGearShift(int previousGear, string shiftType)
     {
-        currentPitch = shiftTiltAngle;
-        shiftTimer = Mathf.Max(0f, shiftDuration);
+        bool upshift = currentGear > previousGear;
+
+        shiftFromGear = previousGear;
+        shiftTotalTime = Mathf.Max(0.05f, shiftClutchTime) * (upshift ? 1f : 0.6f);
+        shiftTimer = shiftTotalTime;
+
+        // Upshift: the speed will fall to the normal (no throttle) speed while the clutch is in.
+        shiftStartSpeed = currentSpeedKmph;
+        shiftTargetSpeed = Mathf.Min(currentSpeedKmph, baseSpeedKmph);
+        shiftDipping = upshift && shiftStartSpeed > shiftTargetSpeed + 0.5f;
+
+        // Downshift: engine braking lurches the nose forward.
+        if (!upshift) pitchVelocity += shiftDipPitch * PitchOmega * 0.8f;
 
         if (logGearShifts)
         {
             Debug.Log(
                 $"[CarController] {shiftType} | Gear: {previousGear} -> {currentGear} | " +
-                $"Speed: {currentSpeedKmph:F1} km/h | RPM after shift: {SpeedToRpm():F0} | " +
-                $"Shift duration: {shiftDuration:F2}s | Nitro: {(isBoosting ? "ON" : "OFF")}",
+                $"Speed: {currentSpeedKmph:F1} km/h -> {(shiftDipping ? shiftTargetSpeed : currentSpeedKmph):F1} km/h | " +
+                $"Top speed in gear {currentGear}: {GearLimitSpeed(currentGear):F1} km/h | Shift time: {shiftTotalTime:F2}s",
                 this);
         }
 
         GearShifted?.Invoke(previousGear, currentGear);
     }
 
+    // The clutch is released: the power comes back, and on an upshift the car squats with a kick.
+    private void CompleteGearShift()
+    {
+        if (shiftDipping)
+        {
+            currentSpeedKmph = Mathf.Min(currentSpeedKmph, shiftTargetSpeed);
+            shiftDipping = false;
+        }
+
+        if (currentGear > shiftFromGear)
+            pitchVelocity -= shiftSurgePitch * PitchOmega * 1.6f;
+
+        if (logGearShifts)
+            Debug.Log($"[CarController] SHIFT COMPLETE | Gear {shiftFromGear} -> {currentGear} | Speed: {currentSpeedKmph:F1} km/h", this);
+
+        ShiftCompleted?.Invoke(shiftFromGear, currentGear);
+    }
+
     private void HandleManualGearInput()
     {
-        if (Input.GetKeyDown(shiftUpKey))
-        {
-            queuedShift = 1;
-            queuedShiftTimer = shiftBufferTime;
-        }
-        else if (Input.GetKeyDown(shiftDownKey))
-        {
-            queuedShift = -1;
-            queuedShiftTimer = shiftBufferTime;
-        }
+        bool up = Input.GetKeyDown(shiftUpKey);
+        bool down = Input.GetKeyDown(shiftDownKey);
+        if (!up && !down) return;
 
-        if (queuedShift == 0) return;
+        // While the clutch is in, shift keys are ignored. Nothing is remembered, so gears never change one after another.
+        if (shiftTimer > 0f) return;
 
-        queuedShiftTimer -= Time.deltaTime;
-        if (queuedShiftTimer < 0f)
+        if (up) TryUpshift();
+        else ShiftDown("MANUAL DOWNSHIFT");
+    }
+
+    // An upshift is only possible while the throttle is held and the car has reached the top speed of its current gear.
+    private void TryUpshift()
+    {
+        if (currentGear >= gearCount) return;
+
+        if (UpshiftReady)
         {
-            queuedShift = 0;
+            ShiftUp("MANUAL UPSHIFT");
             return;
         }
 
-        if (shiftTimer > 0f) return;
-
-        int direction = queuedShift;
-        queuedShift = 0;
-
-        if (direction > 0) ShiftUp("MANUAL UPSHIFT");
-        else ShiftDown("MANUAL DOWNSHIFT");
+        if (logGearShifts)
+        {
+            string reason = requireThrottleToUpshift && !IsThrottleHeld()
+                ? "throttle is not pressed"
+                : $"speed {currentSpeedKmph:F1} has not reached {GearLimitSpeed(currentGear) * upshiftThresholdFraction:F1} km/h";
+            Debug.Log($"[CarController] UPSHIFT REFUSED | Gear {currentGear} | {reason}", this);
+        }
     }
 
     private void ShiftUp(string label)
