@@ -309,6 +309,7 @@ public class CollisionHandler : MonoBehaviour
         {
             nextSideImpact = Time.time + sideImpactCooldown;
             car.SideImpact(dir, sideShoveSpeed, sideLockTime, sideRoll, sideYaw);
+            AudioManager.Hit(0.45f);
         }
     }
 
@@ -331,6 +332,8 @@ public class CollisionHandler : MonoBehaviour
         }
         else
         {
+            AudioManager.Hit(Mathf.Clamp01(car.CurrentSpeedKmph / Mathf.Max(1f, limit)));
+
             car.ScaleSpeed(bumpSpeedFactor);
             car.Impact(bumpPitch, 0f, 0f);
             traffic.BumpCar(tb.box, bumpPushSpeed);
@@ -408,6 +411,8 @@ public class CollisionHandler : MonoBehaviour
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(true);
         startSpeedKmph = Mathf.Max(1f, car.CurrentSpeedKmph);
+
+        AudioManager.Crash(startSpeedKmph); // before the car is stopped, so the sound knows how fast the crash was
 
         float speed = car.CurrentSpeedKmph / 3.6f;
 

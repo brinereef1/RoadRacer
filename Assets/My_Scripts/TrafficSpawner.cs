@@ -375,6 +375,22 @@ public class TrafficSpawner : MonoBehaviour
 
     // The player continued after a crash: the car that was hit disappears and the (frozen) traffic moves on again
     // from exactly where it stood.
+    /// <summary>Pauses or continues the 3D sounds of all traffic vehicles (game over / resume).</summary>
+    public void SetTrafficAudioPaused(bool paused)
+    {
+        for (int i = 0; i < active.Count; i++)
+        {
+            ActiveCar c = active[i];
+            if (c == null || c.go == null) continue;
+
+            foreach (AudioSource source in c.go.GetComponentsInChildren<AudioSource>(true))
+            {
+                if (paused) source.Pause();
+                else source.UnPause();
+            }
+        }
+    }
+
     public void OnPlayerResume(BoxCollider hit)
     {
         playerCrashed = false;

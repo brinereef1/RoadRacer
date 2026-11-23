@@ -307,6 +307,8 @@ public class CarController : MonoBehaviour
     private bool isBoosting;
     private readonly List<NitroExhaustEffect> nitroExhaustEffects = new List<NitroExhaustEffect>();
     private bool nitroExhaustSearched;
+    private float nitroFlameLevel;
+    private bool nitroWasBurning;
     private MotionBlur nitroMotionBlur;
     private float nitroMotionBlurStartSpeedKmph;
     private float currentNitroMotionBlurIntensity;
@@ -901,6 +903,19 @@ public class CarController : MonoBehaviour
         // so it also works when the scene is started without the menu.
         if (!nitroExhaustSearched) SetupNitroExhaust(boundVehicle != null ? boundVehicle : transform);
 
+        // The same flame value the particles use, kept here so that sound can follow it even when the exhaust is hidden.
+        bool nitroOn = isBoosting && !crashed;
+        float intensity = Mathf.Clamp01(currentNitroMotionBlurIntensity);
+        float minimum = nitroExhaust != null ? nitroExhaust.minimumWhileBoosting : 0.3f;
+        float riseSpeed = nitroExhaust != null ? nitroExhaust.riseSpeed : 6f;
+        float fallSpeed = nitroExhaust != null ? nitroExhaust.fallSpeed : 5f;
+        float levelTarget = nitroOn ? Mathf.Lerp(minimum, 1f, intensity) : 0f;
+        nitroFlameLevel = Mathf.MoveTowards(nitroFlameLevel, levelTarget, (levelTarget > nitroFlameLevel ? riseSpeed : fallSpeed) * Time.deltaTime);
+
+        if (nitroOn && !nitroWasBurning) NitroStarted?.Invoke();
+        else if (!nitroOn && nitroWasBurning) NitroStopped?.Invoke(nitroFlameLevel);
+        nitroWasBurning = nitroOn;
+
         if (nitroExhaustEffects.Count == 0) return;
 
         bool preview = nitroExhaust.previewKey != KeyCode.None && Input.GetKey(nitroExhaust.previewKey);
@@ -1078,6 +1093,22 @@ public class CarController : MonoBehaviour
     public bool IsCrashed => crashed;
 
     public bool IsThrottling => !crashed && (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey));
+
+    /// <summary>True while the brake key is held.</summary>
+    public bool IsBrakePressed => !crashed && IsBraking();
+
+    /// <summary>The lowest speed the brake can slow the car to (km/h).</summary>
+    public float MinBrakeSpeedKmph => minBrakeSpeedKmph;
+
+    /// <summary>Fired when nitro starts burning. The same moment as the ignition flash of the exhaust.</summary>
+    public event System.Action NitroStarted;
+
+    /// <summary>Fired when nitro stops burning (the backfire pop of the exhaust). The value is the flame size at that moment, 0..1.</summary>
+    public event System.Action<float> NitroStopped;
+
+    /// <summary>Flame size 0..1. It grows with the nitro speed and dies down when nitro ends, exactly like the exhaust particles.
+    /// It keeps updating when the exhaust is hidden (for example in the Inside view), so sound can follow it.</summary>
+    public float NitroFlameLevel => nitroFlameLevel;
 
     public void SlowDown(float kmph, float minKmph)
     {

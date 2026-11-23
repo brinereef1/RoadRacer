@@ -4235,6 +4235,128 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!1 &1238853832
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1238853834}
+  - component: {fileID: 1238853833}
+  m_Layer: 0
+  m_Name: AudioManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1238853833
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1238853832}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6a744d5a560058e4e968a97a98061e76, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AudioManager
+  masterVolume: 1
+  musicVolume: 0.6
+  sfxVolume: 1
+  engineVolume: 0.9
+  uiVolume: 1
+  musicGroup: {fileID: 0}
+  sfxGroup: {fileID: 0}
+  engineGroup: {fileID: 0}
+  uiGroup: {fileID: 0}
+  music:
+    clip: {fileID: 0}
+    volume: 1
+    pitchVariation: 0.03
+  musicFadeInTime: 1.5
+  keepMusicWhilePaused: 1
+  pausedMusicLevel: 0.35
+  uiClick:
+    clip: {fileID: 0}
+    volume: 1
+    pitchVariation: 0.03
+  autoHookButtons: 1
+  engineStart:
+    clip: {fileID: 8300000, guid: 8fc12014ef636e347b8c332b83388f95, type: 3}
+    volume: 1
+    pitchVariation: 0.03
+  engineLoop:
+    clip: {fileID: 8300000, guid: 0ea5b3d77b4c8194596cc225030ee29f, type: 3}
+    volume: 1
+    pitchVariation: 0.03
+  engineStop:
+    clip: {fileID: 8300000, guid: 950e017d22c2a6e4cba6d2cee775c180, type: 3}
+    volume: 1
+    pitchVariation: 0.03
+  startToLoopBlend: 0.75
+  enginePitchRange: {x: 0.8, y: 1.7}
+  enginePitchSmoothing: 0.08
+  onThrottleLevel: 1
+  offThrottleLevel: 0.6
+  clutchLevel: 0.65
+  stopTriggerMargin: 15
+  restartSpeedGain: 3
+  stopMinPlayFraction: 0.7
+  stoppedLoopLevel: 0
+  gearShift:
+    clip: {fileID: 8300000, guid: 5680468bef0a63b429492a0012262b3d, type: 3}
+    volume: 1
+    pitchVariation: 0.03
+  gearShiftPlaysAt: 0
+  gearShiftOnDownshift: 1
+  nitroBegin:
+    clip: {fileID: 8300000, guid: 6efc3576e83ca1a428cae393d98fcc8c, type: 3}
+    volume: 0.5
+    pitchVariation: 0.03
+  nitroLoop:
+    clip: {fileID: 8300000, guid: ceeb8916e7bead246bb4b19a018f6e52, type: 3}
+    volume: 0.5
+    pitchVariation: 0.03
+  nitroEnd:
+    clip: {fileID: 8300000, guid: dfcfab2829c8a834e8046752a77fcf43, type: 3}
+    volume: 0.5
+    pitchVariation: 0.03
+  nitroLoopDelay: 0.5
+  nitroLoopFadeIn: 0.5
+  nitroEndMinLevel: 0.2
+  nitroEnginePitchBoost: 0.08
+  nitroEngineVolumeBoost: 0.2
+  crash:
+    clip: {fileID: 8300000, guid: 99cb1de84a3a0254b91ed0e1ae174b37, type: 3}
+    volume: 1
+    pitchVariation: 0.03
+  hit:
+    clip: {fileID: 8300000, guid: 782511812651a8b46b27f5b83ee137a7, type: 3}
+    volume: 1
+    pitchVariation: 0.03
+  gameOverMusicLevel: 0.3
+  gameOverMusicCutoff: 700
+  duckTime: 0.25
+  pauseTrafficAudioOnCrash: 1
+--- !u!4 &1238853834
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1238853832}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 6.91216, y: -0, z: 1119.4467}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1307229570
 GameObject:
   m_ObjectHideFlags: 0
@@ -49394,3 +49516,4 @@ SceneRoots:
   - {fileID: 108417123}
   - {fileID: 2114029331}
   - {fileID: 483862501}
+  - {fileID: 1238853834}
