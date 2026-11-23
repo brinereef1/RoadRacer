@@ -8196,6 +8196,12 @@ MonoBehaviour:
     daySkybox: {fileID: 2100000, guid: 0d5771081eb9abb43b1792b52260d914, type: 2}
     afternoonSkybox: {fileID: 2100000, guid: aed657681c6812845bb7736c343b5e9b, type: 2}
     nightSkybox: {fileID: 2100000, guid: d3823126980dd98479f7761e6d47338a, type: 2}
+  - themeName: Town
+    previewImage: {fileID: -1700359074, guid: 2dba22a1adfdf3148bd47629707ca612, type: 3}
+    sceneName: TownTheme
+    daySkybox: {fileID: 2100000, guid: 0d5771081eb9abb43b1792b52260d914, type: 2}
+    afternoonSkybox: {fileID: 2100000, guid: aed657681c6812845bb7736c343b5e9b, type: 2}
+    nightSkybox: {fileID: 2100000, guid: d3823126980dd98479f7761e6d47338a, type: 2}
   dayButton: {fileID: 1227426726}
   afternoonButton: {fileID: 534695777}
   nightButton: {fileID: 1456817581}
