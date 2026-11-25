@@ -21,7 +21,6 @@ public class GameOverUI : MonoBehaviour
     [SerializeField] private TMP_Text nitroText;
     [SerializeField] private TMP_Text closePassText;
     [SerializeField] private TMP_Text distanceText;
-    [SerializeField] private TMP_Text overtakeText;
 
     [Header("Formats")]
     [SerializeField] private string speedFormat = "Speed: {0}";
@@ -42,10 +41,6 @@ public class GameOverUI : MonoBehaviour
     [SerializeField] private Button restartButton;
     [SerializeField] private Button mainMenuButton;
 
-    [Header("Resume")]
-    [Tooltip("How many times the player can resume in one run. 0 = unlimited.")]
-    [Min(0)] [SerializeField] private int maxResumes = 1;
-
     [Header("Scenes")]
     [Tooltip("Scene name of the main menu. Leave empty to use build index 0.")]
     [SerializeField] private string mainMenuSceneName = "MainMenu";
@@ -59,11 +54,13 @@ public class GameOverUI : MonoBehaviour
     [SerializeField] private GameObject[] hideOnGameOver;
 
     private bool shown;
+
+    /// <summary>True while the game over panel is shown.</summary>
+    public bool IsShown => shown;
     private bool leaving;
     private int bankedPoints;
-    private int resumesUsed;
 
-    private bool CanResume => collisionHandler != null && (maxResumes == 0 || resumesUsed < maxResumes);
+    private bool CanResume => collisionHandler != null;
 
     private void Awake()
     {
@@ -167,7 +164,6 @@ public class GameOverUI : MonoBehaviour
     {
         if (leaving || !shown || !CanResume) return;
 
-        resumesUsed++;
         shown = false;
 
         StopAllCoroutines();

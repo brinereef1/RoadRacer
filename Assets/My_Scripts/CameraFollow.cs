@@ -360,6 +360,12 @@ public class CameraFollow : MonoBehaviour
         if (cam != null && baseFov > 0f) cam.fieldOfView = baseFov;
     }
 
+    /// <summary>Switches to the next camera view (the switch key does the same). Used by the touch button.</summary>
+    public void CycleView()
+    {
+        view = (CamView)(((int)view + 1) % System.Enum.GetValues(typeof(CamView)).Length);
+    }
+
     /// <summary>True when the camera is currently in the static view.</summary>
     public bool IsStaticView => view == CamView.StaticCenter;
 
@@ -609,10 +615,7 @@ public class CameraFollow : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(switchKey))
-        {
-            view = (CamView)(((int)view + 1) % System.Enum.GetValues(typeof(CamView)).Length);
-        }
+        if (Input.GetKeyDown(switchKey)) CycleView();
     }
 
     void LateUpdate()

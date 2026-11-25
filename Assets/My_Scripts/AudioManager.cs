@@ -318,7 +318,10 @@ public class AudioManager : MonoBehaviour
 
         hookedButtons.RemoveWhere(b => b == null);
         foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (b.GetComponent<NoUiClick>() != null) continue; // touch control buttons make their own sounds
             if (hookedButtons.Add(b)) b.onClick.AddListener(PlayUiClick);
+        }
     }
 
     // ------------------------------------------------------------------ update

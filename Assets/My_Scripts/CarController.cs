@@ -1092,7 +1092,7 @@ public class CarController : MonoBehaviour
 
     public bool IsCrashed => crashed;
 
-    public bool IsThrottling => !crashed && (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey));
+    public bool IsThrottling => !crashed && (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey) || MobileInput.Throttle);
 
     /// <summary>True while the brake key is held.</summary>
     public bool IsBrakePressed => !crashed && IsBraking();
@@ -1355,14 +1355,14 @@ public class CarController : MonoBehaviour
     private float GetSteerInput()
     {
         float input = 0f;
-        if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) input -= 1f;
-        if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) input += 1f;
+        if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A) || MobileInput.Left) input -= 1f;
+        if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D) || MobileInput.Right) input += 1f;
         return input;
     }
 
     private bool IsBraking()
     {
-        return Input.GetKey(brakeKey) || Input.GetKey(altBrakeKey);
+        return Input.GetKey(brakeKey) || Input.GetKey(altBrakeKey) || MobileInput.Brake;
     }
 
     private float GearLimitSpeed(int gear)
@@ -1380,7 +1380,7 @@ public class CarController : MonoBehaviour
 
     private float UpdateSpeed()
     {
-        bool throttle = Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey);
+        bool throttle = Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey) || MobileInput.Throttle;
         bool brake = IsBraking();
 
         bool wasShifting = shiftTimer > 0f;
@@ -1479,7 +1479,7 @@ public class CarController : MonoBehaviour
 
     private void UpdateNitrousCharge()
     {
-        bool nitrousHeld = Input.GetKey(nitrousKey);
+        bool nitrousHeld = Input.GetKey(nitrousKey) || MobileInput.Nitro;
         bool shouldBoost = nitrousHeld && !IsBraking() && nitrousRemaining > 0f;
 
         // Capture the current speed once, at the exact moment a new nitro burst starts.
@@ -1668,7 +1668,7 @@ public class CarController : MonoBehaviour
 
     private bool IsThrottleHeld()
     {
-        return (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey) || isBoosting) && !IsBraking();
+        return (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey) || MobileInput.Throttle || isBoosting) && !IsBraking();
     }
 
     private void StartGearShift(int previousGear, string shiftType)
@@ -1719,8 +1719,11 @@ public class CarController : MonoBehaviour
 
     private void HandleManualGearInput()
     {
-        bool up = Input.GetKeyDown(shiftUpKey);
-        bool down = Input.GetKeyDown(shiftDownKey);
+        // Touch presses are consumed every frame, so a press never waits around for a later shift.
+        bool touchUp = MobileInput.ConsumeUpshift();
+        bool touchDown = MobileInput.ConsumeDownshift();
+        bool up = Input.GetKeyDown(shiftUpKey) || touchUp;
+        bool down = Input.GetKeyDown(shiftDownKey) || touchDown;
         if (!up && !down) return;
 
         // While the clutch is in, shift keys are ignored. Nothing is remembered, so gears never change one after another.
