@@ -6,17 +6,13 @@ public class VehicleSceneSetup : MonoBehaviour
     [Header("Vehicle Parent")]
     [SerializeField] private string vehicleParentObjectName = "VehicleRoot";
 
-    [Tooltip("Optional vehicle name for testing this scene directly.")]
     [SerializeField] private string fallbackVehicleName;
 
     [Header("Close-Pass Sensors")]
-    [Tooltip("Tag on the child collider used for the lower-value close pass.")]
     [SerializeField] private string lowScoreTag = "LowScore";
 
-    [Tooltip("Tag on the child collider used for the higher-value close pass.")]
     [SerializeField] private string highScoreTag = "HighScore";
 
-    [Tooltip("Also enable the Collider component(s) on the tagged sensor objects.")]
     [SerializeField] private bool enableSensorColliders = true;
 
     private void Start()
@@ -52,8 +48,6 @@ public class VehicleSceneSetup : MonoBehaviour
             return;
         }
 
-        // Keep the selected vehicle active. Also preserve shared sensor objects that are
-        // direct children of VehicleRoot instead of treating them as vehicle variants.
         foreach (Transform child in vehicleParent.transform)
         {
             bool isSelectedVehicle = child == selectedChild;
@@ -63,13 +57,7 @@ public class VehicleSceneSetup : MonoBehaviour
             child.gameObject.SetActive(isSelectedVehicle || isDirectSensor || isSensorOnlyGroup);
         }
 
-        // Sensors may be siblings of the vehicle models, descendants of the selected
-        // vehicle, or attached elsewhere under the player root. Find them in this scene
-        // (including inactive objects), enable their GameObjects, and enable their Collider
-        // components. Do not reactivate a sensor hidden inside a non-selected vehicle.
-        int lowEnabled = 0;
-        int highEnabled = 0;
-        EnableSceneScoreSensors(vehicleParent.transform, selectedChild, ref lowEnabled, ref highEnabled);
+        EnableSceneScoreSensors(vehicleParent.transform, selectedChild);
 
         CarController car = FindAnyObjectByType<CarController>();
         if (car != null)
@@ -77,16 +65,11 @@ public class VehicleSceneSetup : MonoBehaviour
         else
             Debug.LogWarning("VehicleSceneSetup: no CarController was found to bind the selected vehicle.", this);
 
-        Debug.Log(
-            $"VehicleSceneSetup: activated vehicle '{selectedVehicle}'. " +
-            $"Enabled {lowEnabled} LowScore sensor(s) and {highEnabled} HighScore sensor(s).", this);
     }
 
     private void EnableSceneScoreSensors(
         Transform vehicleRoot,
-        Transform selectedVehicle,
-        ref int lowEnabled,
-        ref int highEnabled)
+        Transform selectedVehicle)
     {
         GameObject[] sceneObjects = Resources.FindObjectsOfTypeAll<GameObject>();
 
@@ -102,9 +85,6 @@ public class VehicleSceneSetup : MonoBehaviour
 
             Transform branch = GetDirectBranchUnder(obj.transform, vehicleRoot);
 
-            // If the sensor belongs to one of the inactive vehicle variants, leave it
-            // disabled. Sensors outside VehicleRoot and sensors on the selected vehicle
-            // remain eligible for activation.
             if (branch != null && branch != selectedVehicle && !IsScoreSensor(branch.gameObject) &&
                 !ContainsSensorWithoutVehicleRenderers(branch))
             {
@@ -122,9 +102,6 @@ public class VehicleSceneSetup : MonoBehaviour
                         colliders[i].enabled = true;
                 }
             }
-
-            if (isLow) lowEnabled++;
-            if (isHigh) highEnabled++;
 
             if (obj.GetComponent<Collider>() == null && obj.GetComponentInChildren<Collider>(true) == null)
             {
@@ -144,8 +121,6 @@ public class VehicleSceneSetup : MonoBehaviour
         return obj != null && !string.IsNullOrEmpty(tagName) && obj.tag == tagName;
     }
 
-    // Returns the first child of VehicleRoot that contains this transform.
-    // Returns null when the transform is outside VehicleRoot or is VehicleRoot itself.
     private static Transform GetDirectBranchUnder(Transform item, Transform root)
     {
         if (item == null || root == null || item == root)
@@ -158,8 +133,6 @@ public class VehicleSceneSetup : MonoBehaviour
         return current.parent == root ? current : null;
     }
 
-    // Supports a dedicated empty sensor group under VehicleRoot without keeping other
-    // vehicle models active. A vehicle model normally contains one or more Renderers.
     private bool ContainsSensorWithoutVehicleRenderers(Transform branch)
     {
         if (branch == null)

@@ -14,20 +14,16 @@ public class CameraFollow : MonoBehaviour
     }
 
     [TabGroup("Camera", "General")]
-    [Tooltip("What the camera follows. Leave empty to auto-find the CarController.")]
     [SerializeField] private Transform target;
 
     [TabGroup("Camera", "General")]
-    [Tooltip("Key that cycles through the camera views.")]
     [SerializeField] private KeyCode switchKey = KeyCode.C;
 
     [TabGroup("Camera", "General")]
-    [Tooltip("View the camera starts in.")]
     [EnumToggleButtons]
     [SerializeField] private CamView view = CamView.Follow;
 
     [TabGroup("Camera", "General")]
-    [Tooltip("Smoothing time when moving/turning to the active view. 0 = instant.")]
     [MinValue(0)]
     [SuffixLabel("s")]
     [SerializeField] private float smoothing = 0.12f;
@@ -46,53 +42,43 @@ public class CameraFollow : MonoBehaviour
 
     [TabGroup("Camera", "Follow")]
     [HorizontalGroup("Camera/Follow/Axes")]
-    [Tooltip("Lock the forward (Z) follow exactly to the car so framing doesn't drift, while X/Y stay smooth.")]
     [SerializeField] private bool lockForwardZ = true;
 
     [TabGroup("Camera", "Follow")]
-    [Tooltip("Extra world-space offset added to the Follow camera position. Change it live in Play mode to test framing. " +
-             "X = left/right, Y = up/down, Z = forward/back (+Z moves the camera ahead of the car, -Z pulls it back).")]
     [SerializeField] private Vector3 followExtraOffset = Vector3.zero;
 
     [TabGroup("Camera", "Follow")]
-    [Tooltip("Extra rotation added to the Follow camera's authored angle (pitch, yaw, roll).")]
     [SuffixLabel("deg")]
     [SerializeField] private Vector3 followExtraEuler = Vector3.zero;
 
     [TabGroup("Camera", "Speed Distance")]
-    [Tooltip("Vary the chase distance with the car's speed.")]
     [SerializeField] private bool dynamicDistance = true;
 
     [TabGroup("Camera", "Speed Distance")]
     [ShowIf("dynamicDistance")]
-    [Tooltip("Chase distance at base/cruise speed.")]
     [MinValue(0)]
     [SuffixLabel("m")]
     [SerializeField] private float nearDistance = 10f;
 
     [TabGroup("Camera", "Speed Distance")]
     [ShowIf("dynamicDistance")]
-    [Tooltip("Chase distance near normal top speed.")]
     [MinValue(0)]
     [SuffixLabel("m")]
     [SerializeField] private float midDistance = 14f;
 
     [TabGroup("Camera", "Speed Distance")]
     [ShowIf("dynamicDistance")]
-    [Tooltip("Chase distance at nitrous top speed.")]
     [MinValue(0)]
     [SuffixLabel("m")]
     [SerializeField] private float farDistance = 18f;
 
     [TabGroup("Camera", "Speed Distance")]
     [ShowIf("dynamicDistance")]
-    [Tooltip("Smoothing time for distance changes. Higher = lazier zoom.")]
     [MinValue(0)]
     [SuffixLabel("s")]
     [SerializeField] private float distanceSmoothing = 0.4f;
 
     [TabGroup("Camera", "Static")]
-    [Tooltip("X/Y are fixed world coordinates. Z is added to the authored chase distance behind the car (0 = keep it).")]
     [SerializeField] private Vector3 staticOffset = new Vector3(-2.5f, 5f, 0f);
 
     [TabGroup("Camera", "Static")]
@@ -114,90 +100,74 @@ public class CameraFollow : MonoBehaviour
     [SerializeField] private Vector3 insideEuler = new Vector3(3f, 0f, 0f);
 
     [TabGroup("Camera", "Shift Kick")]
-    [Tooltip("Give the camera a small spring kick on every gear shift.")]
     [SerializeField] private bool enableShiftKick = true;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Overall strength of the kick. 1 = default, 0 = none.")]
     [Range(0f, 3f)]
     [SerializeField] private float shiftKickStrength = 1f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Camera pitch at the peak of the kick (degrees).")]
     [SuffixLabel("deg")]
     [SerializeField] private float shiftKickPitch = 1.6f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Field of view change at the peak of the kick (degrees).")]
     [SuffixLabel("deg")]
     [SerializeField] private float shiftKickFov = 5f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Distance the camera is pushed back (upshift) or lunges forward (downshift) at the peak.")]
     [SuffixLabel("m")]
     [SerializeField] private float shiftKickDistance = 0.55f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Small sideways roll jolt on each shift. The direction alternates every shift so it feels organic.")]
     [SuffixLabel("deg")]
     [SerializeField] private float shiftKickRoll = 0.6f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Low gears kick harder than high gears. 1 = every gear kicks the same, 1.5 = 1st gear kicks 50% harder than the last.")]
     [Range(1f, 3f)]
     [SerializeField] private float lowGearKickBoost = 1.5f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Upshift: while the clutch is in and the speed falls, the camera lunges forward by this fraction of a full kick. " +
-             "When the clutch is released the camera gets the full kick back. 0 = no dip.")]
     [Range(0f, 1.5f)]
     [SerializeField] private float shiftDipKick = 0.55f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Short engine-engage vibration of the camera when the clutch is released (meters). 0 = none.")]
     [Min(0f)]
     [SuffixLabel("m")]
     [SerializeField] private float shiftKickShake = 0.05f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Spring stiffness. Higher = snappier kick.")]
     [MinValue(1)]
     [SerializeField] private float shiftKickStiffness = 120f;
 
     [TabGroup("Camera", "Shift Kick")]
     [ShowIf("enableShiftKick")]
-    [Tooltip("Spring damping. Higher = settles faster with less wobble.")]
     [MinValue(0)]
     [SerializeField] private float shiftKickDamping = 14f;
 
     [TabGroup("Camera", "Speed FOV")]
-    [Tooltip("Widen the field of view as the car goes faster, for a stronger sense of speed.")]
     [SerializeField] private bool enableSpeedFov = true;
 
     [TabGroup("Camera", "Speed FOV")]
     [ShowIf("enableSpeedFov")]
-    [Tooltip("Extra field of view at nitrous top speed (degrees). Scales from 0 at base speed.")]
     [SuffixLabel("deg")]
     [SerializeField] private float speedFovAdd = 10f;
 
     [TabGroup("Camera", "Speed FOV")]
     [ShowIf("enableSpeedFov")]
-    [Tooltip("Smoothing time of the speed FOV. Higher = lazier.")]
     [MinValue(0)]
     [SuffixLabel("s")]
     [SerializeField] private float speedFovSmoothing = 0.35f;
 
     [TabGroup("Camera", "Speed Streaks")]
-    [Tooltip("Show thin radial speed streaks near the screen edges while nitro speed is increasing or still elevated.")]
     [SerializeField] private bool enableSpeedStreaks = true;
 
     [TabGroup("Camera", "Speed Streaks")]
@@ -216,38 +186,31 @@ public class CameraFollow : MonoBehaviour
 
     [TabGroup("Camera", "Speed Streaks")]
     [ShowIf("enableSpeedStreaks")]
-    [Tooltip("How quickly the streak overlay fades in and out.")]
     [MinValue(0.1f)]
     [SerializeField] private float speedStreakFadeSpeed = 4f;
 
     [TabGroup("Camera", "Speed Streaks")]
     [ShowIf("enableSpeedStreaks")]
-    [Tooltip("How far streaks travel outward from the screen center, in UI pixels per second, at minimum and maximum nitro intensity.")]
     [SerializeField] private Vector2 speedStreakTravelSpeed = new Vector2(450f, 1500f);
 
     [TabGroup("Camera", "Speed Streaks")]
     [ShowIf("enableSpeedStreaks")]
-    [Tooltip("Random streak length in UI pixels.")]
     [SerializeField] private Vector2 speedStreakLength = new Vector2(45f, 115f);
 
     [TabGroup("Camera", "Speed Streaks")]
     [ShowIf("enableSpeedStreaks")]
-    [Tooltip("Random streak thickness in UI pixels.")]
     [SerializeField] private Vector2 speedStreakThickness = new Vector2(1.2f, 2.5f);
 
     [TabGroup("Camera", "Speed Streaks")]
     [ShowIf("enableSpeedStreaks")]
-    [Tooltip("Streaks spawn within this distance from the screen edges.")]
     [MinValue(20f)]
     [SerializeField] private float speedStreakSpawnDepth = 180f;
 
     [TabGroup("Camera", "Roll")]
-    [Tooltip("Enable rolling the camera on Z based on the car body's lean.")]
     [SerializeField] private bool enableCameraRoll = true;
 
     [TabGroup("Camera", "Roll")]
     [ShowIf("enableCameraRoll")]
-    [Tooltip("Max Z roll (degrees) applied opposite to the car body's lean.")]
     [SuffixLabel("deg")]
     [SerializeField] private float maxCameraRoll = 4f;
 
@@ -323,7 +286,6 @@ public class CameraFollow : MonoBehaviour
             CreateSpeedStreaks();
     }
 
-    // Inside view shows the cockpit model, every other view shows the body model.
     private void SyncCockpit()
     {
         if (car == null) return;
@@ -360,16 +322,13 @@ public class CameraFollow : MonoBehaviour
         if (cam != null && baseFov > 0f) cam.fieldOfView = baseFov;
     }
 
-    /// <summary>Switches to the next camera view (the switch key does the same). Used by the touch button.</summary>
     public void CycleView()
     {
         view = (CamView)(((int)view + 1) % System.Enum.GetValues(typeof(CamView)).Length);
     }
 
-    /// <summary>True when the camera is currently in the static view.</summary>
     public bool IsStaticView => view == CamView.StaticCenter;
 
-    /// <summary>The position / rotation the static view puts the camera at right now.</summary>
     public void GetStaticPose(out Vector3 pos, out Quaternion rot)
     {
         pos = staticOffset;
@@ -377,7 +336,6 @@ public class CameraFollow : MonoBehaviour
         rot = Quaternion.Euler(staticEuler);
     }
 
-    /// <summary>After the crash camera, glide back to the follow position over this many seconds instead of snapping.</summary>
     public void BeginReturn(float duration)
     {
         returnDuration = Mathf.Max(0.01f, duration);
@@ -387,13 +345,10 @@ public class CameraFollow : MonoBehaviour
 
     private float GearKickScale(int from, int to)
     {
-        // Low gears kick harder than high gears.
         float gearT = car != null && car.GearCount > 2 ? Mathf.Clamp01((Mathf.Min(from, to) - 1f) / (car.GearCount - 2f)) : 0f;
         return Mathf.Lerp(lowGearKickBoost, 1f, gearT);
     }
 
-    // The clutch goes in. Upshift: the speed starts to fall, so the camera lunges slightly forward.
-    // Downshift: engine braking, the camera lunges forward.
     private void OnGearShifted(int from, int to)
     {
         if (!enableShiftKick) return;
@@ -403,7 +358,6 @@ public class CameraFollow : MonoBehaviour
         rollSign = -rollSign;
     }
 
-    // The clutch is released. The power comes back with a punch: the camera is thrown back, with a short vibration.
     private void OnShiftCompleted(int from, int to)
     {
         if (!enableShiftKick || to <= from) return;
@@ -469,7 +423,7 @@ public class CameraFollow : MonoBehaviour
         speedStreakCanvas = canvasObject.GetComponent<Canvas>();
         speedStreakCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
         speedStreakCanvas.overrideSorting = true;
-        speedStreakCanvas.sortingOrder = -1; // Keep the streaks behind normal HUD canvases.
+        speedStreakCanvas.sortingOrder = -1;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -493,7 +447,6 @@ public class CameraFollow : MonoBehaviour
         speedStreakCanvasGroup.interactable = false;
         speedStreakCanvasGroup.blocksRaycasts = false;
 
-        // Resolve the overlay's dimensions before placing the first batch of streaks.
         Canvas.ForceUpdateCanvases();
         Vector2 initialScreenSize = layerRect.rect.size;
 

@@ -18,12 +18,8 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private GameObject[] trafficPrefabs;
 
     [Header("Vehicle Frequency")]
-    [Tooltip("Traffic prefabs whose name is this (or starts with this, case does not matter, e.g. AUTO, Auto_01, AUTO (1)) appear more often than the others.")]
     [SerializeField] private string frequentVehicleName = "AUTO";
-    [Tooltip("How many times more often than a normal vehicle the frequent vehicle is picked. 1 = same as the others, 4 = four times as often.")]
     [Min(1f)] [SerializeField] private float frequentVehicleWeight = 4f;
-    [Tooltip("Prints which prefabs were matched and the expected share, and then the real share every 50 spawns, so you can check the setting.")]
-    [SerializeField] private bool logFrequentVehicleShare = true;
     [SerializeField] private Transform target;
     [SerializeField] private float spawnY = 0f;
     [SerializeField] private float facingYaw = 0f;
@@ -46,17 +42,11 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private float minLaneGapZ = 12f;
 
     [Header("Two-Way Traffic")]
-    [Tooltip("The left lanes carry oncoming traffic that drives toward the player. The remaining lanes on the right drive in the same direction as the player.")]
     [SerializeField] private bool twoWayTraffic = true;
-    [Tooltip("How many lanes, counted from the left, carry oncoming traffic.")]
     [Min(0)] [SerializeField] private int oncomingLaneCount = 2;
-    [Tooltip("Speed range of oncoming cars (km/h). The player closes in at this speed PLUS their own speed.")]
     [SerializeField] private Vector2 oncomingSpeedKmph = new Vector2(40f, 80f);
-    [Tooltip("Distance (meters) between oncoming cars as they are spawned ahead of the player. Divided by the level's spawn density.")]
     [SerializeField] private Vector2 oncomingSpawnGapZ = new Vector2(35f, 80f);
-    [Tooltip("Oncoming cars appear this far ahead (meters) or further. They come at you fast, so this is larger than the normal spawn distance.")]
     [Min(0f)] [SerializeField] private float oncomingSpawnAhead = 180f;
-    [Tooltip("Oncoming cars never appear closer than this to the player (meters).")]
     [Min(0f)] [SerializeField] private float oncomingMinSpawnAhead = 90f;
 
     [Header("Speed (km/h)")]
@@ -91,29 +81,18 @@ public class TrafficSpawner : MonoBehaviour
     [SerializeField] private float minTriggerDistance = 8f;
 
     [Header("Rear Turn Indicators")]
-    [Tooltip("Exact child name for the vehicle's rear-left indicator GameObject.")]
     [SerializeField] private string rearLeftIndicatorName = "RearLeft";
-    [Tooltip("Exact child name for the vehicle's rear-right indicator GameObject.")]
     [SerializeField] private string rearRightIndicatorName = "RearRight";
-    [Tooltip("Seconds between indicator on/off changes. Lower values blink faster.")]
     [Min(0.05f)] [SerializeField] private float indicatorBlinkInterval = 0.45f;
-    [Tooltip("Rear light colour during normal driving and after a lane change.")]
     [SerializeField] private Color rearRunningLightColor = Color.red;
-    [Tooltip("Amber/yellow colour used by the active turn indicator.")]
     [SerializeField] private Color rearTurnIndicatorColor = new Color(1f, 0.72f, 0.05f, 1f);
-    [Tooltip("Emission brightness multiplier for indicator meshes that use an emission colour.")]
     [Min(0f)] [SerializeField] private float rearLampEmissionMultiplier = 2.5f;
-    [Tooltip("Print one warning per traffic prefab if either rear indicator child cannot be found.")]
     [SerializeField] private bool warnIfRearIndicatorsMissing = true;
 
     [Header("Lane Change Range (near the player only)")]
-    [Tooltip("When on, only traffic close to the player's car is allowed to start a lane change (including cut-ins). Cars further away just keep driving in their lane until the player gets near.")]
     [SerializeField] private bool onlyNearPlayerChangeLanes = true;
-    [Tooltip("Cars up to this many meters AHEAD of the player may change lanes. The larger of this and the seconds value below is used.")]
     [Min(0f)] [SerializeField] private float laneChangeRangeAhead = 70f;
-    [Tooltip("Same range expressed as seconds of travel at the player's current speed, so the zone grows when the player is faster.")]
     [Min(0f)] [SerializeField] private float laneChangeRangeAheadSeconds = 2.5f;
-    [Tooltip("Cars up to this many meters BEHIND the player may still change lanes (e.g. one the player is overtaking).")]
     [Min(0f)] [SerializeField] private float laneChangeRangeBehind = 10f;
 
     [Header("Cut-In")]
@@ -172,7 +151,7 @@ public class TrafficSpawner : MonoBehaviour
     private class ActiveCar
     {
         public GameObject go;
-        public int dir = 1; // 1 = same direction as the player, -1 = oncoming
+        public int dir = 1;
         public int prefabIndex;
         public Archetype type;
         public float x, z;
@@ -207,7 +186,7 @@ public class TrafficSpawner : MonoBehaviour
         public float crashDecel;
         public RearLampVisual rearLeftIndicator;
         public RearLampVisual rearRightIndicator;
-        public int indicatorDirection; // -1 = left, +1 = right, 0 = idle
+        public int indicatorDirection;
         public float indicatorTimer;
         public bool indicatorLit;
     }
@@ -229,8 +208,6 @@ public class TrafficSpawner : MonoBehaviour
     private float prefabWeightTotal;
     private string weightedForName;
     private float weightedForValue;
-    private int spawnPicks;
-    private int frequentPicks;
     private readonly HashSet<int> warnedIndicatorPrefabs = new HashSet<int>();
     private readonly List<ActiveCar> active = new List<ActiveCar>();
     private readonly Stack<ActiveCar> freeStates = new Stack<ActiveCar>();
@@ -252,7 +229,6 @@ public class TrafficSpawner : MonoBehaviour
 
     public int CurrentLevel => levelIndex + 1;
 
-    // First lane (counted from the left) that drives in the player's direction. Lanes before it are oncoming.
     private int FirstSameLane => twoWayTraffic
         ? Mathf.Clamp(oncomingLaneCount, 0, Mathf.Max(0, carController.LaneCount - 1))
         : 0;
@@ -351,7 +327,6 @@ public class TrafficSpawner : MonoBehaviour
 
         if (stopImmediately)
         {
-            // Oncoming traffic is pushed forward (away from the player) and frozen at once.
             c.z += Mathf.Max(0f, forwardSeparation);
             c.speed = 0f;
         }
@@ -369,13 +344,9 @@ public class TrafficSpawner : MonoBehaviour
         c.yieldMode = YieldMode.None;
         c.yieldTimer = 0f;
 
-        // Apply the corrected position immediately; UpdateTraffic will keep this car frozen.
         ApplyTransform(c);
     }
 
-    // The player continued after a crash: the car that was hit disappears and the (frozen) traffic moves on again
-    // from exactly where it stood.
-    /// <summary>Pauses or continues the 3D sounds of all traffic vehicles (game over / resume).</summary>
     public void SetTrafficAudioPaused(bool paused)
     {
         for (int i = 0; i < active.Count; i++)
@@ -445,7 +416,7 @@ public class TrafficSpawner : MonoBehaviour
         {
             ActiveCar c = active[i];
             if (c.go == null) continue;
-            if (playerCrashed && !c.crashed) continue; // frozen in place until the player resumes
+            if (playerCrashed && !c.crashed) continue;
             UpdateSpeed(c, dt);
             UpdateLaneChange(c, dt);
             UpdateRearIndicatorBlink(c, dt);
@@ -455,13 +426,12 @@ public class TrafficSpawner : MonoBehaviour
         {
             ActiveCar c = active[i];
             if (c.go == null) continue;
-            if (playerCrashed && !c.crashed) continue; // frozen in place until the player resumes
+            if (playerCrashed && !c.crashed) continue;
             c.z += c.dir * c.speed * dt;
             ApplyTransform(c);
         }
     }
 
-    // The car directly in front of c in its own direction of travel (same lane, same direction).
     private ActiveCar FindLeader(ActiveCar c, out float gap)
     {
         ActiveCar best = null;
@@ -481,7 +451,6 @@ public class TrafficSpawner : MonoBehaviour
             if (g < gap) { gap = g; best = o; }
         }
 
-        // The player drives the same way as the same-direction traffic. Oncoming cars do not react to the player.
         if (c.dir > 0 && playerProxy.z > c.z && Mathf.Abs(playerProxy.x - c.x) < overlap)
         {
             float g = playerProxy.z - c.z - carLength;
@@ -525,7 +494,7 @@ public class TrafficSpawner : MonoBehaviour
 
     private void UpdateLaneChange(ActiveCar c, float dt)
     {
-        if (c.crashed || c.dir < 0) return; // oncoming cars stay in their lane
+        if (c.crashed || c.dir < 0) return;
 
         if (c.changing)
         {
@@ -740,8 +709,6 @@ public class TrafficSpawner : MonoBehaviour
     {
         if (lamp == null) return;
 
-        // Keep the lamp GameObject active. We enable/disable its Light components and
-        // darken/tint any bulb renderers, avoiding activation side effects on the prefab.
         if (lamp.root != null && !lamp.root.gameObject.activeSelf)
             lamp.root.gameObject.SetActive(true);
 
@@ -787,13 +754,11 @@ public class TrafficSpawner : MonoBehaviour
 
         if (c.indicatorDirection == -1)
         {
-            // Turning left: left is amber/on initially, right is off.
             ApplyRearLamp(c.rearLeftIndicator, true, rearTurnIndicatorColor);
             ApplyRearLamp(c.rearRightIndicator, false, rearRunningLightColor);
         }
         else if (c.indicatorDirection == 1)
         {
-            // Turning right: right is amber/on initially, left is off.
             ApplyRearLamp(c.rearLeftIndicator, false, rearRunningLightColor);
             ApplyRearLamp(c.rearRightIndicator, true, rearTurnIndicatorColor);
         }
@@ -835,7 +800,6 @@ public class TrafficSpawner : MonoBehaviour
         c.indicatorTimer = 0f;
         c.indicatorLit = true;
 
-        // Idle/default state: both rear lamps glow red. No lane-change signal is active.
         ApplyRearLamp(c.rearLeftIndicator, true, rearRunningLightColor);
         ApplyRearLamp(c.rearRightIndicator, true, rearRunningLightColor);
     }
@@ -903,7 +867,7 @@ public class TrafficSpawner : MonoBehaviour
 
     private void ApplyTransform(ActiveCar c)
     {
-        float yaw = facingYaw + (c.dir < 0 ? 180f : 0f); // oncoming cars face the player
+        float yaw = facingYaw + (c.dir < 0 ? 180f : 0f);
 
         if (c.changing)
         {
@@ -953,8 +917,6 @@ public class TrafficSpawner : MonoBehaviour
             }
         }
 
-        // The wall logic keeps an escape lane open on the same-direction side. It does not apply when the player is
-        // driving in an oncoming lane, that is the player's own risk.
         if (playerLane < FirstSameLane) return;
 
         BuildThreats();
@@ -1178,7 +1140,6 @@ public class TrafficSpawner : MonoBehaviour
         return FindWall(trial, band, maxStart, out _, out _);
     }
 
-    // Oncoming cars are spawned far ahead in the left lanes and drive toward the player.
     private void FillOncoming()
     {
         int oncomingLanes = FirstSameLane;
@@ -1188,7 +1149,6 @@ public class TrafficSpawner : MonoBehaviour
         float aheadLimit = TargetZ() + Mathf.Max(oncomingSpawnAhead, playerMs * spawnAheadSeconds);
         float density = Mathf.Max(0.1f, levels[levelIndex].spawnDensity);
 
-        // Never right next to the player.
         nextOncomingZ = Mathf.Max(nextOncomingZ, TargetZ() + oncomingMinSpawnAhead);
 
         while (nextOncomingZ <= aheadLimit)
@@ -1374,18 +1334,13 @@ public class TrafficSpawner : MonoBehaviour
                prefabName.StartsWith(target, System.StringComparison.OrdinalIgnoreCase);
     }
 
-    // The weights are rebuilt whenever the name or the weight changes, also while the game is running.
     private void RebuildPrefabWeights()
     {
         prefabWeights = new float[trafficPrefabs.Length];
         prefabWeightTotal = 0f;
         weightedForName = frequentVehicleName;
         weightedForValue = frequentVehicleWeight;
-        spawnPicks = 0;
-        frequentPicks = 0;
-
         float frequentTotal = 0f;
-        System.Text.StringBuilder matched = new System.Text.StringBuilder();
 
         for (int i = 0; i < trafficPrefabs.Length; i++)
         {
@@ -1396,8 +1351,6 @@ public class TrafficSpawner : MonoBehaviour
             if (frequent)
             {
                 frequentTotal += prefabWeights[i];
-                if (matched.Length > 0) matched.Append(", ");
-                matched.Append(trafficPrefabs[i].name);
             }
         }
 
@@ -1409,12 +1362,8 @@ public class TrafficSpawner : MonoBehaviour
             return;
         }
 
-        if (logFrequentVehicleShare)
-            Debug.Log($"TrafficSpawner: frequent vehicle '{frequentVehicleName}' matched [{matched}] with weight {frequentVehicleWeight:0.#}. " +
-                      $"Expected share of spawns: {frequentTotal / prefabWeightTotal * 100f:0}%", this);
     }
 
-    // Picks which vehicle to spawn. The "frequent" vehicle (AUTO) has a higher weight.
     private int PickPrefabIndex()
     {
         if (prefabWeights == null || prefabWeights.Length != trafficPrefabs.Length ||
@@ -1427,14 +1376,6 @@ public class TrafficSpawner : MonoBehaviour
         {
             roll -= prefabWeights[i];
             if (roll <= 0f) { picked = i; break; }
-        }
-
-        if (logFrequentVehicleShare)
-        {
-            spawnPicks++;
-            if (IsFrequentVehicle(trafficPrefabs[picked])) frequentPicks++;
-            if (spawnPicks % 50 == 0)
-                Debug.Log($"TrafficSpawner: '{frequentVehicleName}' was {frequentPicks} of the last {spawnPicks} spawns ({frequentPicks * 100f / spawnPicks:0}%).", this);
         }
 
         return picked;

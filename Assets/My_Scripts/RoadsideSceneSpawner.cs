@@ -40,45 +40,32 @@ public class SceneSet
     [Min(0f)] public float weight = 1f;
     public RoadSide side = RoadSide.Either;
 
-    [Tooltip("Distance of the pivot from the road centre (min/max).")]
     public Vector2 xDistance = new Vector2(16f, 22f);
 
-    [Tooltip("Length along Z this set occupies. Prefab pivot should be at its centre.")]
     [Min(1f)] public float footprintZ = 30f;
 
-    [Tooltip("Empty stretch (filled with fillers) after this set, min/max.")]
     public Vector2 gapAfter = new Vector2(25f, 60f);
 
-    [Tooltip("Landmarks that must appear before this one can repeat.")]
     [Min(0)] public int cooldown = 2;
 
-    [Tooltip("Rotate so the prefab's local +Z faces the road.")]
     public bool faceRoad = true;
     public float yawOffset = 0f;
 
-    [Tooltip("Raycast every direct child onto the ground separately.")]
     public bool snapChildren = true;
 
-    [Tooltip("ON: snap to the ground mesh, tilt to the slope; Surface Offset is added on top.\n" +
-            "OFF: no snapping; Surface Offset is the prefab's world Y.")]
     public bool alignToSlope = false;
 
-    [Tooltip("ON (align): extra height above the surface.  OFF: world Y of the prefab.")]
     public float surfaceOffset = 0f;
 
-    [Tooltip("Tree: picked more often and spaced randomly closer together (see the Trees settings).")]
     public bool isTree = false;
 
     [Header("Flat Ground")]
     public bool requireFlat = true;
 
-    [Tooltip("Size across the road (X). Together with Footprint Z this is the area that must be flat.")]
     [Min(1f)] public float footprintWidth = 20f;
 
-    [Tooltip("Half-size (m) of the ground this prefab occupies. Other roadside scenery is kept at least Filler Padding away. Used by fillers; landmarks use their footprint.")]
     [Min(0f)] public float radius = 1.5f;
 
-    [Tooltip("LANDMARKS: spawn exactly once per ground prefab, somewhere in the middle of it.")]
     public bool placeOnce = false;
 }
 
@@ -88,26 +75,21 @@ public class RoadsideLine
     public string name = "Power Poles";
     public GameObject prefab;
 
-    [Tooltip("Optional. Used only for the first element of a run: the start of the line and after any gap (e.g. the bridge). Same settings as the main prefab.")]
     public GameObject startPrefab;
 
     public bool left = true;
     public bool right = true;
-    [Tooltip("Distance from road centre.")]
     public float xDistance = 11f;
     public float jitterX = 0f;
     [Min(2f)] public float spacing = 30f;
     public bool faceRoad = true;
     public float yawOffset = 0f;
 
-    [Tooltip("ON: sit on the road surface, Surface Offset added on top.\nOFF: Surface Offset is the world Y.")]
     public bool alignToSlope = true;
     public float surfaceOffset = 0f;
 
-    [Tooltip("Space this prefab occupies. Fillers keep away from it.")]
     [Min(0.1f)] public float radius = 0.75f;
 
-    [Tooltip("Skip slots that touch a prop/tree of the road prefab (this also starts a new run, so the Start Prefab is used next).")]
     public bool avoidObstacles = false;
 }
 
@@ -129,10 +111,8 @@ public class RoadsideSceneSpawner : MonoBehaviour
     [SerializeField] private int xTriesPerStep = 3;
 
     [Header("Obstacle Avoidance")]
-    [Tooltip("Empty space kept between a landmark's footprint and other landmarks, fillers and road props.")]
     [Min(0f)]
     [SerializeField] private float landmarkClearance = 4f;
-    [Tooltip("Empty space kept between a filler and anything else (other scenery, road props, trees).")]
     [Min(0f)]
     [SerializeField] private float fillerPadding = 1.5f;
 
@@ -155,28 +135,21 @@ public class RoadsideSceneSpawner : MonoBehaviour
     [SerializeField] private float minimumTreeGap = 2f;
     [Range(0f, 1f)]
     [SerializeField] private float treeClusterChance = 0.25f;
-    [Tooltip("Spots tried per tree; the one with the most empty space around it wins. Higher = better spacing, slower.")]
     [Range(1, 30)]
     [SerializeField] private int treeCandidates = 10;
-    [Tooltip("Candidates are also spread this far forward along Z.")]
     [Min(0f)]
     [SerializeField] private float treeSearchZ = 8f;
-    [Tooltip("How far (m) to look for neighbours when scoring empty space.")]
     [Min(1f)]
     [SerializeField] private float treeClearanceScan = 12f;
 
     [Header("Trees Around Landmarks")]
-    [Tooltip("Min/max number of tree fillers placed around each landmark.")]
     [SerializeField] private Vector2Int treesAroundLandmark = new Vector2Int(2, 5);
-    [Tooltip("Trees are placed up to this far (m) outside the landmark footprint.")]
     [Min(0f)]
     [SerializeField] private float landmarkTreeRing = 6f;
-    [Tooltip("Trees around landmarks stay at least this far from the road centre.")]
     [Min(0f)]
     [SerializeField] private float treeRoadClearance = 12f;
 
     [Header("Place Once Landmarks")]
-    [Tooltip("Where in the ground segment (0 = start, 1 = end) a Place Once landmark may be put.")]
     [SerializeField] private Vector2 onceMiddleRange = new Vector2(0.35f, 0.65f);
     [Min(1)]
     [SerializeField] private int onceAttempts = 8;
@@ -184,7 +157,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
     [SerializeField] private RoadSpawner roadSpawner;
 
     [Header("Tunnel Exclusion (landmarks only)")]
-    [Tooltip("Extra empty distance before and after the tunnel where landmarks are not placed.")]
     [Min(0f)]
     [SerializeField] private float tunnelMargin = 0f;
 
@@ -200,7 +172,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         public int segment;
     }
 
-    // Occupied ground rectangles, bucketed along Z so queries stay cheap.
     private enum Kind : byte { Line, Filler, Landmark }
 
     private struct Occupied
@@ -229,16 +200,14 @@ public class RoadsideSceneSpawner : MonoBehaviour
     private int currentSegment;
 
     [Header("Time Slicing")]
-    [Tooltip("Max milliseconds per frame spent placing scenery.")]
     [SerializeField] private float populateBudgetMs = 2f;
-    [Tooltip("If the car is this close (m) to an unfilled segment, ignore the budget and finish immediately.")]
     [SerializeField] private float panicDistance = 150f;
 
     private class SegmentJob
     {
         public float startZ, endZ;
         public int key;
-        public int stage; // 0 = lines + once-landmarks, 1 = left side, 2 = right side
+        public int stage;
     }
 
     private readonly Queue<SegmentJob> pending = new Queue<SegmentJob>();
@@ -588,7 +557,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         }
     }
 
-    // Lines: ON = road surface height + offset, OFF = offset is the world Y.
     private bool SpawnOnRoad(GameObject prefab, float x, float z, float yaw, float surfaceOffset, bool align)
     {
         Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
@@ -626,7 +594,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
             if (!FillerFree(f, x, cz)) continue;
             if (!SampleGround(x, cz, out _, out _)) continue;
 
-            // Trees: keep the candidate with the most empty space around it.
             float score = f.isTree ? Clearance(x, cz) : 0f;
             if (!found || score > bestScore)
             {
@@ -854,7 +821,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
         return null;
     }
 
-    // When enabled, align to the ground slope; otherwise, use the configured world Y.
     private bool Spawn(GameObject prefab, float x, float z, float yaw,
                        float surfaceOffset, bool alignSlope, bool snapKids)
     {
@@ -953,7 +919,7 @@ public class RoadsideSceneSpawner : MonoBehaviour
                 if (roadSpawner != null &&
                     roadSpawner.OverlapsTunnel(cz - halfL - tunnelMargin, cz + halfL + tunnelMargin, out _))
                     continue;
-                    
+
                 bool ok;
                 bool missing = false;
 
@@ -990,7 +956,6 @@ public class RoadsideSceneSpawner : MonoBehaviour
     {
         float c = landmarkClearance;
 
-        // Other landmarks and fillers (poles/lamps are ignored for landmarks).
         if (OverlapsRegistry(cx - halfW - c, cx + halfW + c, cz - halfL - c, cz + halfL + c, true))
             return true;
 

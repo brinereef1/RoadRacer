@@ -55,9 +55,7 @@ public class VehicleUpgradeUI : MonoBehaviour
     [SerializeField] private string totalCostFormat = "Cost: {0}";
 
     [Header("Effects")]
-    [Tooltip("Celebration effects when the upgrade is confirmed. Created automatically with default settings if empty.")]
     [SerializeField] private UpgradeEffects effects;
-    [Tooltip("Seconds the Cost text takes to count down to 0 after confirming.")]
     [Min(0f)] [SerializeField] private float costCountDownTime = 0.6f;
 
     [Header("Text")]
@@ -137,7 +135,6 @@ public class VehicleUpgradeUI : MonoBehaviour
 
         if (garageButtonText != null) garageButtonText.text = open ? closeGarageText : openGarageText;
 
-        // Disable vehicle selection as soon as the garage starts opening.
         if (open && selectButton != null) selectButton.interactable = false;
 
         if (garagePanel == null)
@@ -246,8 +243,6 @@ public class VehicleUpgradeUI : MonoBehaviour
         PlayConfirmEffects(upgraded, cost);
     }
 
-    // The celebration: sparks, ring, glow and a size punch on the vehicle, a camera punch, and the upgraded stats
-    // light up one after another while the cost counts down.
     private void PlayConfirmEffects(bool[] upgraded, int cost)
     {
         if (effects == null) return;

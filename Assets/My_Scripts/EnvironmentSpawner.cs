@@ -14,12 +14,10 @@ public class EnvironmentSpawner : MonoBehaviour
     [SerializeField] private float groundLength = 1000f;
     [SerializeField] private float firstGroundZ = 500f;
 
-    [Tooltip("Extra distance the car must travel past a segment's end before it is recycled.")]
     [Min(0f)]
     [SerializeField] private float recycleLag = 120f;
 
     [Header("Scenery")]
-    [Tooltip("Leave empty to auto-find the RoadsideSceneSpawner.")]
     [SerializeField] private RoadsideSceneSpawner scenery;
     private GameObject groundA;
     private GameObject groundB;
@@ -61,7 +59,7 @@ public class EnvironmentSpawner : MonoBehaviour
 
         nextRecycleTriggerZ = firstGroundZ + groundLength * 0.5f + recycleLag;
     }
-    
+
     private void Update()
     {
         if (target == null) return;

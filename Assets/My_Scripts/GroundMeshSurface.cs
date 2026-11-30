@@ -27,7 +27,6 @@ public class GroundMeshData
         d.minX = b.min.x;
         d.minZ = b.min.z;
 
-        // ~4 triangles per cell.
         float area = Mathf.Max(1e-6f, b.size.x * b.size.z);
         float cell = Mathf.Sqrt(area * 4f / triCount);
         d.cellsX = Mathf.Clamp(Mathf.CeilToInt(b.size.x / cell), 1, 1024);
@@ -61,7 +60,6 @@ public class GroundMeshData
     private int CellX(float x) => Mathf.Clamp(Mathf.FloorToInt((x - minX) / cellW), 0, cellsX - 1);
     private int CellZ(float z) => Mathf.Clamp(Mathf.FloorToInt((z - minZ) / cellH), 0, cellsZ - 1);
 
-    /// <summary>Highest surface point straight above/below (lx, lz) in the mesh's local space.</summary>
     public bool TryQuery(float lx, float lz, out float ly, out Vector3 normal)
     {
         ly = 0f;
@@ -84,7 +82,7 @@ public class GroundMeshData
             Vector3 c = verts[tris[t + 2]];
 
             float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-            if (Mathf.Abs(d) < 1e-9f) continue; // vertical or degenerate
+            if (Mathf.Abs(d) < 1e-9f) continue;
 
             float u = ((b.z - c.z) * (lx - c.x) + (c.x - b.x) * (lz - c.z)) / d;
             float v = ((c.z - a.z) * (lx - c.x) + (a.x - c.x) * (lz - c.z)) / d;

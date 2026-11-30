@@ -5,68 +5,55 @@ using UnityEngine;
 public class RoadSpawner : MonoBehaviour
 {
     [TitleGroup("Road Spawning")]
-    [Tooltip("The full road prefab (with its own fillers and lines).")]
     [Required]
     [SerializeField] private GameObject roadPrefab;
 
     [TitleGroup("Road Spawning")]
     [InfoBox("Leave empty to auto-find the CarController on the scene.")]
-    [Tooltip("What the road follows along Z. Leave empty to auto-find the CarController.")]
     [SerializeField] private Transform target;
 
     [TitleGroup("Road Segment")]
-    [Tooltip("Z of the first road prefab's pivot.")]
     [SerializeField] private float firstRoadZ = 550f;
 
     [TitleGroup("Road Segment")]
-    [Tooltip("Length of one road prefab along Z.")]
     [MinValue(1)]
     [SerializeField] private float roadLength = 1700f;
 
     [TitleGroup("Road Segment")]
-    [Tooltip("Extra distance the car must travel past a segment's end before it is recycled.")]
     [MinValue(0)]
     [SuffixLabel("m")]
     [SerializeField] private float recycleLag = 120f;
 
     [TitleGroup("Road Width")]
-    [Tooltip("Horizontal center of the drivable road.")]
     [SerializeField] private float roadCenterX = 0f;
-    [Tooltip("Usable width of the road, excluding shoulders.")]
     [MinValue(0.1f)]
     [SerializeField] private float drivableRoadWidth = 12f;
 
     [TitleGroup("Road Surface")]
-    [Tooltip("Only meshes at least this long (Z) are used to measure the road surface height. Keeps trees and props out of it.")]
     [MinValue(1)]
     [SerializeField] private float surfaceMeshMinLength = 30f;
 
     [TitleGroup("Bridge")]
-    [Tooltip("The bridge child is found by this name (case-insensitive, contains).")]
     [SerializeField] private string bridgeName = "Bridge";
-    [Tooltip("Used only if no child named like this is found. World Z of the FIRST road's bridge.")]
     [SerializeField] private float manualBridgeStartZ = 840f;
     [SerializeField] private float manualBridgeEndZ = 915f;
 
     [TitleGroup("Obstacles")]
-    [Tooltip("Renderers in the road prefab bigger than this (X or Z) are ignored, so the road and rails are not counted as obstacles.")]
     [MinValue(1)]
     [SerializeField] private float obstacleMaxSize = 40f;
-    [Tooltip("Renderers shorter than this (Y) are ignored, such as road paint.")]
     [MinValue(0)]
     [SerializeField] private float obstacleMinHeight = 0.3f;
 
     [TitleGroup("Tunnel")]
-    [Tooltip("The tunnel child is found by this name (case-insensitive, contains). Its BoxCollider(s) define the zone.")]
     [SerializeField] private string tunnelName = "RoadAndTunnel";
 
-    private readonly List<Vector2> tunnelZones = new List<Vector2>(); // x = rel min Z, y = rel max Z
+    private readonly List<Vector2> tunnelZones = new List<Vector2>();
     private float tunnelRelMin, tunnelRelMax;
 
     public float RoadCenterX => roadCenterX;
     public float DrivableRoadWidth => drivableRoadWidth;
 
-    private struct Box { public float xMin, xMax, zMin, zMax; } // z relative to the prefab pivot
+    private struct Box { public float xMin, xMax, zMin, zMax; }
 
     private bool measured;
     private float[] surfaceY;
@@ -75,7 +62,7 @@ public class RoadSpawner : MonoBehaviour
 
     private readonly List<Box> obstacles = new List<Box>();
     private float obsRelMinZ, obsRelMaxZ;
-    private readonly List<Vector2> bridgeZones = new List<Vector2>(); // x = rel min Z, y = rel max Z
+    private readonly List<Vector2> bridgeZones = new List<Vector2>();
     private float bridgeRelMin, bridgeRelMax;
 
     private Transform container;
@@ -231,7 +218,6 @@ public class RoadSpawner : MonoBehaviour
         }
     }
 
-    /// <summary>True if [zMin, zMax] touches a bridge on any road tile. zoneEndZ = end of the touched bridge.</summary>
     public bool OverlapsBridge(float zMin, float zMax, out float zoneEndZ)
     {
         zoneEndZ = 0f;
@@ -288,10 +274,9 @@ public class RoadSpawner : MonoBehaviour
             obsRelMaxZ = Mathf.Max(obsRelMaxZ, box.zMax);
         }
 
-        obstacles.Sort((a, b) => a.zMin.CompareTo(b.zMin)); // lets DistanceToObstacle skip most boxes
+        obstacles.Sort((a, b) => a.zMin.CompareTo(b.zMin));
     }
 
-        /// <summary>Distance from (x, z) to the nearest prop/tree of the road prefab, capped at maxDist.</summary>
     public float DistanceToObstacle(float x, float z, float maxDist)
     {
         if (roadPrefab == null) return maxDist;
@@ -310,7 +295,7 @@ public class RoadSpawner : MonoBehaviour
             for (; i < obstacles.Count; i++)
             {
                 Box b = obstacles[i];
-                if (pz + b.zMin - z >= best) break; // sorted by zMin: nothing later can be closer
+                if (pz + b.zMin - z >= best) break;
 
                 float dx = Mathf.Max(b.xMin - x, 0f, x - b.xMax);
                 float dz = Mathf.Max(pz + b.zMin - z, 0f, z - (pz + b.zMax));
@@ -333,8 +318,7 @@ public class RoadSpawner : MonoBehaviour
         }
         return lo;
     }
-    
-    /// <summary>True if the world rectangle touches any prop/tree of the road prefab, on any road tile.</summary>
+
     public bool OverlapsObstacle(float xMin, float xMax, float zMin, float zMax)
     {
         if (roadPrefab == null) return false;
@@ -358,14 +342,12 @@ public class RoadSpawner : MonoBehaviour
         return false;
     }
 
-    // Road tiles repeat every roadLength starting at firstRoadZ (tile 0 = the first road).
     private void GetTileRange(float zMin, float zMax, float relMin, float relMax, out int k0, out int k1)
     {
         k0 = Mathf.Max(0, Mathf.FloorToInt((zMin - firstRoadZ - relMax) / roadLength));
         k1 = Mathf.FloorToInt((zMax - firstRoadZ - relMin) / roadLength);
     }
 
-    /// <summary>Road surface height at world X. X beyond the road edge uses the nearest edge height.</summary>
     public bool TrySurfaceY(float worldX, out float y)
     {
         y = 0f;
@@ -386,8 +368,6 @@ public class RoadSpawner : MonoBehaviour
         return false;
     }
 
-    // Uses only the long road meshes and takes the median height along the road,
-    // so trees, props and the bridge deck can't raise the surface.
     private void BuildSurfaceTable(GameObject probe, Bounds bounds)
     {
         var tfs = new List<Transform>();
@@ -459,7 +439,6 @@ public class RoadSpawner : MonoBehaviour
         {
             foreach (BoxCollider box in t.GetComponentsInChildren<BoxCollider>(true))
             {
-                // Z extent from the 8 box corners (works with rotation/scale, and needs no physics update).
                 float zMin = float.PositiveInfinity, zMax = float.NegativeInfinity;
                 Vector3 h = box.size * 0.5f;
 
@@ -490,7 +469,6 @@ public class RoadSpawner : MonoBehaviour
         }
     }
 
-/// <summary>True if [zMin, zMax] touches a tunnel on any road tile. zoneEndZ = end of the touched tunnel.</summary>
     public bool OverlapsTunnel(float zMin, float zMax, out float zoneEndZ)
     {
         zoneEndZ = 0f;

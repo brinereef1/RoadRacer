@@ -4,10 +4,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Put this on the game over panel (needs a CanvasGroup). Leave the panel inactive in the scene,
-// CollisionHandler shows it after a crash.
-// Points earned are added to the saved coins when the panel shows. If the player resumes and
-// crashes again, only the points earned since the last time are added.
 [RequireComponent(typeof(CanvasGroup))]
 public class GameOverUI : MonoBehaviour
 {
@@ -31,31 +27,25 @@ public class GameOverUI : MonoBehaviour
     [Header("Totals (optional)")]
     [SerializeField] private TMP_Text totalText;
     [SerializeField] private string totalFormat = "Total: {0}";
-    [Tooltip("Shows the saved coin balance after this run was added.")]
     [SerializeField] private TMP_Text walletText;
     [SerializeField] private string walletFormat = "Coins: {0}";
 
     [Header("Buttons")]
-    [Tooltip("Continues the run from the same place, distance and points. The car you hit disappears.")]
     [SerializeField] private Button resumeButton;
     [SerializeField] private Button restartButton;
     [SerializeField] private Button mainMenuButton;
 
     [Header("Scenes")]
-    [Tooltip("Scene name of the main menu. Leave empty to use build index 0.")]
     [SerializeField] private string mainMenuSceneName = "MainMenu";
 
     [Header("Animation")]
-    [Tooltip("Short fade of the panel itself. 0 = appears instantly.")]
     [Min(0f)] [SerializeField] private float panelFadeTime = 0.25f;
 
     [Header("Hide On Game Over (optional)")]
-    [Tooltip("HUD objects to hide while the panel is shown, e.g. the live score text. They come back when the player resumes.")]
     [SerializeField] private GameObject[] hideOnGameOver;
 
     private bool shown;
 
-    /// <summary>True while the game over panel is shown.</summary>
     public bool IsShown => shown;
     private bool leaving;
     private int bankedPoints;
@@ -72,7 +62,6 @@ public class GameOverUI : MonoBehaviour
 
     private void Start()
     {
-        // The panel stays hidden until a crash.
         if (!shown) gameObject.SetActive(false);
     }
 
@@ -95,7 +84,7 @@ public class GameOverUI : MonoBehaviour
         if (panel == null) panel = GetComponent<CanvasGroup>();
 
         FillTexts();
-        SaveCoins();
+        if (score != null) score.BankUnclaimedPoints();
         RefreshWallet();
 
         if (resumeButton != null) resumeButton.gameObject.SetActive(CanResume);
@@ -122,7 +111,6 @@ public class GameOverUI : MonoBehaviour
         if (text != null) text.text = string.Format(format, value);
     }
 
-    // Every point earned becomes one coin. Only points not yet saved are added, so a resumed run is never counted twice.
     private void SaveCoins()
     {
         if (score == null) return;

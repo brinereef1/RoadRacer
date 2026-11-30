@@ -2,64 +2,42 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Tuning for the nitro flames. Shown in the CarController (Nitrous tab).
 [System.Serializable]
 public class NitroExhaustSettings
 {
-    [Tooltip("Build the nitro flames. Turn off to disable the whole effect.")]
     public bool enabled = true;
 
-    [Tooltip("Name of the object in the selected vehicle where the flames come out (it can be inside the tire parts). Every object with this name gets its own flame, so two exhausts are possible.")]
     public string exhaustName = "NitroExhaust";
 
-    [Tooltip("Hold this key in Play mode to preview the flames at full size without using nitro. Handy for tuning the look. None = off.")]
     public KeyCode previewKey = KeyCode.F9;
 
     [Header("Size")]
-    [Tooltip("Length of the flame. 1 = default.")]
     [Min(0.1f)] public float flameLength = 1f;
-    [Tooltip("Width of the flame. 1 = default.")]
     [Min(0.1f)] public float flameWidth = 1f;
 
     [Header("Colors")]
-    [Tooltip("Hottest part of the flame, right at the exhaust.")]
     public Color coreColor = new Color(0.82f, 0.93f, 1f, 1f);
-    [Tooltip("Main body of the flame. Nitrous burns blue-white.")]
     public Color flameColor = new Color(0.2f, 0.45f, 1f, 1f);
-    [Tooltip("Tips of the flame and the sparks. A little orange makes the flame look real.")]
     public Color tipColor = new Color(1f, 0.5f, 0.15f, 1f);
 
     [Header("Layers")]
-    [Tooltip("Hot sparks flying out behind the flame.")]
     public bool sparks = true;
-    [Tooltip("Faint heat haze and smoke behind the flame.")]
     public bool heatSmoke = true;
-    [Tooltip("A flash of flame and sparks when nitro is switched on and a backfire pop when it ends.")]
     public bool igniteAndBackfire = true;
-    [Tooltip("A point light that lights the road and the car from the flame.")]
     public bool glowLight = true;
-    [Tooltip("Strength of the flame light.")]
     [Min(0f)] public float lightIntensity = 3f;
 
     [Header("Response")]
-    [Tooltip("The flame size while nitro is on, as a fraction of its full size. It grows from here to full size as the speed climbs.")]
     [Range(0f, 1f)] public float minimumWhileBoosting = 0.3f;
-    [Tooltip("How fast the flame grows (per second).")]
     [Min(0.1f)] public float riseSpeed = 6f;
-    [Tooltip("How fast the flame dies down when nitro stops (per second). Higher = cuts off sharper.")]
     [Min(0.1f)] public float fallSpeed = 5f;
-    [Tooltip("After nitro ends, sparks, haze and glow linger and fade as the extra speed is lost. 0 = nothing lingers.")]
     [Range(0f, 1f)] public float afterglow = 0.35f;
 
     [Header("Materials (optional)")]
-    [Tooltip("Additive particle material for the flame and sparks. Leave empty to use a built-in glow material.")]
     public Material flameMaterial;
-    [Tooltip("Alpha blended particle material for the haze. Leave empty to use a built-in material.")]
     public Material smokeMaterial;
 }
 
-// Builds and drives the nitro flames of one exhaust. Everything is created in code.
-// CarController feeds it the nitro intensity every frame, so the flame grows as the nitro speed climbs and shrinks as it falls.
 public sealed class NitroExhaustEffect
 {
     private readonly NitroExhaustSettings settings;
@@ -72,12 +50,11 @@ public sealed class NitroExhaustEffect
     private ParticleSystem smoke;
     private Light glow;
 
-    private float level;      // 0..1 flame size
-    private float afterglow;  // 0..1 lingering haze / sparks / glow
-    private float flash;      // short light flash on ignition and backfire
+    private float level;
+    private float afterglow;
+    private float flash;
     private bool wasBoosting;
 
-    // Base values of each layer. They are scaled every frame by the flame level.
     private const float CoreRate = 150f;
     private const float OuterRate = 95f;
     private const float SparkRate = 32f;
@@ -89,14 +66,12 @@ public sealed class NitroExhaustEffect
         seed = Random.value * 100f;
 
         GameObject go = new GameObject("NitroFlames");
-        go.layer = exhaust.gameObject.layer; // same layer as the vehicle, so the same cameras see it
+        go.layer = exhaust.gameObject.layer;
         root = go.transform;
         root.SetParent(exhaust, false);
 
-        // The flame shoots out behind the car, whichever way the exhaust object is turned.
         root.rotation = Quaternion.LookRotation(-carRoot.forward, carRoot.up);
 
-        // Keep the flame at its real size even if the model is scaled up or down.
         Vector3 ls = exhaust.lossyScale;
         root.localScale = new Vector3(1f / Mathf.Max(1e-4f, Mathf.Abs(ls.x)), 1f / Mathf.Max(1e-4f, Mathf.Abs(ls.y)), 1f / Mathf.Max(1e-4f, Mathf.Abs(ls.z)));
 
@@ -109,7 +84,6 @@ public sealed class NitroExhaustEffect
         if (s.heatSmoke) smoke = BuildSmoke(alpha);
         if (s.glowLight) glow = BuildLight();
 
-        // The systems were configured while stopped. They start now and emit nothing until the flame level rises.
         core.Play();
         outer.Play();
         if (sparks != null) sparks.Play();
@@ -126,8 +100,6 @@ public sealed class NitroExhaustEffect
         if (root != null) Object.Destroy(root.gameObject);
     }
 
-    // ------------------------------------------------------------------ building
-
     private ParticleSystem CreateSystem(string name, Material mat, ParticleSystemSimulationSpace space, int sortingOrder)
     {
         GameObject go = new GameObject(name);
@@ -135,12 +107,12 @@ public sealed class NitroExhaustEffect
         go.transform.SetParent(root, false);
 
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // configure while stopped
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         var main = ps.main;
         main.loop = true;
         main.duration = 1f;
-        main.playOnAwake = true; // starts again by itself when the vehicle is switched back on
+        main.playOnAwake = true;
         main.simulationSpace = space;
         main.scalingMode = ParticleSystemScalingMode.Local;
         main.gravityModifier = 0f;
@@ -171,7 +143,6 @@ public sealed class NitroExhaustEffect
         return g;
     }
 
-    // The bright, thin, fast flame at the center: white-blue and stretched along its direction.
     private ParticleSystem BuildCore(Material mat)
     {
         ParticleSystem ps = CreateSystem("Core", mat, ParticleSystemSimulationSpace.Local, 6);
@@ -187,18 +158,24 @@ public sealed class NitroExhaustEffect
         shape.angle = 2.5f;
         shape.radius = 0.012f;
 
-        var color = ps.colorOverLifetime;
-        color.enabled = true;
-        color.color = new ParticleSystem.MinMaxGradient(MakeGradient(
-            new[] { settings.coreColor, settings.flameColor, settings.flameColor * 0.6f },
-            new[] { 0f, 0.5f, 1f },
-            new[] { 1f, 0.85f, 0f },
-            new[] { 0f, 0.55f, 1f }));
+    var color = ps.colorOverLifetime;
+    color.enabled = true;
 
-        var size = ps.sizeOverLifetime;
-        size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-            new Keyframe(0f, 0.9f), new Keyframe(0.25f, 1f), new Keyframe(1f, 0.3f)));
+    Color ice = Color.Lerp(settings.coreColor, Color.cyan, 0.35f);
+    color.color = new ParticleSystem.MinMaxGradient(MakeGradient(
+        new[] { settings.coreColor, ice, settings.flameColor, ice, settings.flameColor },
+        new[] { 0f, 0.22f, 0.42f, 0.58f, 1f },
+        new[] { 1f, 0.95f, 0.45f, 0.8f, 0f },
+        new[] { 0f, 0.22f, 0.42f, 0.58f, 1f }));
+
+    var size = ps.sizeOverLifetime;
+    size.enabled = true;
+    size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+        new Keyframe(0f, 0.65f),
+        new Keyframe(0.22f, 1f),
+        new Keyframe(0.42f, 0.48f),
+        new Keyframe(0.58f, 0.72f),
+        new Keyframe(1f, 0.08f)));
 
         var noise = ps.noise;
         noise.enabled = true;
@@ -214,7 +191,6 @@ public sealed class NitroExhaustEffect
         return ps;
     }
 
-    // The wider, softer flame around the core: blue with a hint of violet and orange tips.
     private ParticleSystem BuildOuter(Material mat)
     {
         ParticleSystem ps = CreateSystem("Outer", mat, ParticleSystemSimulationSpace.Local, 5);
@@ -256,7 +232,6 @@ public sealed class NitroExhaustEffect
         return ps;
     }
 
-    // Hot sparks that fly out and fall behind in the world, so they stay on the road as the car drives on.
     private ParticleSystem BuildSparks(Material mat)
     {
         ParticleSystem ps = CreateSystem("Sparks", mat, ParticleSystemSimulationSpace.World, 7);
@@ -291,7 +266,6 @@ public sealed class NitroExhaustEffect
         return ps;
     }
 
-    // Faint, slowly growing haze behind the flame.
     private ParticleSystem BuildSmoke(Material mat)
     {
         ParticleSystem ps = CreateSystem("Haze", mat, ParticleSystemSimulationSpace.World, 4);
@@ -346,12 +320,6 @@ public sealed class NitroExhaustEffect
         return l;
     }
 
-    // ------------------------------------------------------------------ driving
-
-    /// <summary>
-    /// Called every frame. flameTarget (0..1) is how big the flame should be, afterglowTarget (0..1) drives the haze, sparks and
-    /// glow that linger after nitro ends, boosting is whether nitro is on.
-    /// </summary>
     public void Tick(float flameTarget, float afterglowTarget, bool boosting, float dt)
     {
         if (root == null || !root.gameObject.activeInHierarchy || dt <= 0f) return;
@@ -362,8 +330,8 @@ public sealed class NitroExhaustEffect
 
         if (settings.igniteAndBackfire)
         {
-            if (boosting && !wasBoosting) Burst(0.5f, 6, 8);   // ignition
-            if (!boosting && wasBoosting && level > 0.35f) Burst(1f, 10, 26); // backfire pop
+            if (boosting && !wasBoosting) Burst(0.5f, 6, 8);
+            if (!boosting && wasBoosting && level > 0.35f) Burst(1f, 10, 26);
         }
         wasBoosting = boosting;
 
@@ -377,9 +345,7 @@ public sealed class NitroExhaustEffect
         float wid = Mathf.Lerp(0.55f, 1f, level) * settings.flameWidth * wobble;
         float body = Mathf.Pow(level, 0.75f);
 
-        // core: thin, fast and bright
         Drive(core, CoreRate * body, 9f, 13f, len, 0.11f, 0.17f, wid, 0.10f, 0.17f);
-        // outer: wider and slower
         Drive(outer, OuterRate * body, 4.5f, 8f, len, 0.22f, 0.4f, wid, 0.17f, 0.32f);
 
         if (sparks != null)
@@ -411,7 +377,6 @@ public sealed class NitroExhaustEffect
         emission.rateOverTime = Mathf.Max(0f, rate);
     }
 
-    // A one-off flash of flame and sparks (ignition, backfire).
     private void Burst(float strength, int flameCount, int sparkCount)
     {
         flash = Mathf.Max(flash, strength);
@@ -423,7 +388,6 @@ public sealed class NitroExhaustEffect
     }
 }
 
-// Built-in glow materials, used when no material is assigned.
 internal static class NitroExhaustMaterials
 {
     private static Texture2D glowTexture;
@@ -451,7 +415,7 @@ internal static class NitroExhaustMaterials
             {
                 float d = Vector2.Distance(new Vector2(x, y), new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f)) / (size * 0.5f);
                 float a = Mathf.Clamp01(1f - d);
-                a = a * a * (3f - 2f * a); // soft edge, bright center
+                a = a * a * (3f - 2f * a);
                 glowTexture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
             }
         }
@@ -467,7 +431,7 @@ internal static class NitroExhaustMaterials
             if (shader == null) continue;
 
             Material m = new Material(shader) { mainTexture = GlowTexture() };
-            if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f)); // legacy particle shaders
+            if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f));
             return m;
         }
 

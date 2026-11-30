@@ -15,11 +15,9 @@ public class MainMenuUIManager : MonoBehaviour
 
     public Transform VehicleParent => vehicleParentObject != null ? vehicleParentObject.transform : null;
 
-    /// <summary>The vehicle that is currently shown in the showroom.</summary>
     public Transform CurrentVehicleTransform =>
         currentVehicleIndex >= 0 && currentVehicleIndex < vehicleTransforms.Count ? vehicleTransforms[currentVehicleIndex] : null;
 
-    /// <summary>The showroom camera component (used for the upgrade effect's camera punch).</summary>
     public Camera VehicleCamera => vehicleSelectionCamera != null ? vehicleSelectionCamera.GetComponent<Camera>() : null;
 
     public string CurrentVehicleName =>
@@ -60,7 +58,6 @@ public class MainMenuUIManager : MonoBehaviour
     {
         public string vehicleName;
 
-        [Tooltip("Preview vehicle rotation around the Y axis.")]
         public float previewRotationY;
     }
 
@@ -68,7 +65,6 @@ public class MainMenuUIManager : MonoBehaviour
     [Header("Panels")]
     [SerializeField] private CanvasGroup mainMenuPanel;
     [SerializeField] private CanvasGroup themeSelectionPanel;
-    [Tooltip("Optional. The panel between theme and vehicle selection with the Day / Afternoon / Night buttons. Leave empty to skip this step.")]
     [SerializeField] private CanvasGroup timeOfDayPanel;
     [SerializeField] private CanvasGroup vehicleSelectionPanel;
 
@@ -97,7 +93,6 @@ public class MainMenuUIManager : MonoBehaviour
     [SerializeField] private Button nightButton;
 
     [Header("Time Of Day Light Settings")]
-    [Tooltip("Directional light Filter and Temperature for each time of day. The skybox of each time is set per theme in Available Themes.")]
     [SerializeField] private TimeOfDayPreset dayPreset = new TimeOfDayPreset { filter = Color.white, temperature = 5000f };
     [SerializeField] private TimeOfDayPreset afternoonPreset = new TimeOfDayPreset { filter = Color.white, temperature = 2500f };
     [SerializeField] private TimeOfDayPreset nightPreset = new TimeOfDayPreset { filter = new Color32(0x56, 0x79, 0x9B, 255), temperature = 20000f };
@@ -111,10 +106,8 @@ public class MainMenuUIManager : MonoBehaviour
     [SerializeField] private Button selectVehicleButton;
 
     [Header("Vehicle References")]
-    [Tooltip("Exact name of the parent GameObject containing vehicle previews.")]
     [SerializeField] private string vehicleParentObjectName = "VehicleRoot";
 
-    [Tooltip("Camera used to view the vehicle showroom.")]
     [SerializeField] private Transform vehicleSelectionCamera;
 
     [Header("Available Vehicles")]
@@ -132,23 +125,17 @@ public class MainMenuUIManager : MonoBehaviour
     [SerializeField] private float minimumThemeSlideDistance = 400f;
 
     [Header("Vehicle Showroom Positions (local to the vehicle parent)")]
-    [Tooltip("Where the vehicle being shown sits.")]
     [SerializeField] private Vector3 showroomPosition = new Vector3(0f, 1f, 0f);
 
-    [Tooltip("Distance between vehicle slots along X. Vehicles before the current one wait at -spacing, -2x spacing...; vehicles after it wait at +spacing, +2x spacing...")]
     [SerializeField] private float vehicleSpacing = 20f;
 
-    [Tooltip("Time (seconds) for vehicles to slide to their new positions when pressing next / previous.")]
     [SerializeField] private float vehicleSlideDuration = 0.7f;
 
     [Header("Garage Camera")]
-    [Tooltip("Camera local X while the garage is closed.")]
     [SerializeField] private float cameraDefaultX = 0f;
 
-    [Tooltip("Camera local X while the garage is open.")]
     [SerializeField] private float cameraGarageX = -3f;
 
-    [Tooltip("Smoothing time (seconds) of the camera move when the garage opens or closes.")]
     [Min(0.01f)] [SerializeField] private float cameraGarageSmoothTime = 0.25f;
 
     [Header("Animation Settings")]
@@ -565,7 +552,6 @@ public class MainMenuUIManager : MonoBehaviour
 
         if (timeOfDayPanel != null)
         {
-            // Theme -> time of day -> vehicle
             StartCoroutine(SwitchPanels(themeSelectionPanel, timeOfDayPanel));
             return;
         }
@@ -578,7 +564,6 @@ public class MainMenuUIManager : MonoBehaviour
     private void SelectAfternoon() { SelectTime(TimeOfDay.Afternoon); }
     private void SelectNight() { SelectTime(TimeOfDay.Night); }
 
-    // Remembers the chosen time of day (light settings + the skybox of the selected theme) and opens vehicle selection.
     private void SelectTime(TimeOfDay time)
     {
         if (isTransitioning || timeOfDayPanel == null)
@@ -594,8 +579,6 @@ public class MainMenuUIManager : MonoBehaviour
         Material skybox = themes[currentThemeIndex].SkyboxFor(time);
 
         TimeOfDaySelection.Set(time, preset, skybox);
-
-        Debug.Log($"Time of day: {time} (theme {themes[currentThemeIndex].themeName}, skybox {(skybox != null ? skybox.name : "none")})");
 
         StartCoroutine(SwitchPanels(timeOfDayPanel, vehicleSelectionPanel));
     }
@@ -667,9 +650,6 @@ public class MainMenuUIManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Called by the garage UI. Slides the showroom camera to the garage X (open) or the default X (closed).
-    /// </summary>
     public void SetGarageView(bool open, bool instant)
     {
         garageOpen = open;
@@ -750,8 +730,6 @@ public class MainMenuUIManager : MonoBehaviour
     }
 
 
-    // The shown vehicle slides to the showroom position while the old one slides out to the side.
-    // Every other vehicle shifts by one slot too, so the line of vehicles moves as one.
     private IEnumerator SlideVehiclesToSlots()
     {
         int count = vehicleTransforms.Count;
@@ -846,10 +824,6 @@ public class MainMenuUIManager : MonoBehaviour
             );
             return;
         }
-
-        Debug.Log(
-            $"Loading {sceneName} with vehicle {SelectedVehicleName}"
-        );
 
         SceneManager.LoadScene(sceneName);
     }

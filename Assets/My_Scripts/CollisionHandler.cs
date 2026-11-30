@@ -20,7 +20,6 @@ public class CollisionHandler : MonoBehaviour
 
     [Header("Front Hit Rule")]
     [Range(0.05f, 0.9f)] [SerializeField] private float crashSpeedFraction = 0.3f;
-    [SerializeField] private bool logFrontHits = true;
 
     [Header("Low Speed Bump")]
     [SerializeField] private float bumpSpeedFactor = 0.5f;
@@ -48,25 +47,18 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private float shakeFrequency = 18f;
     [SerializeField] private float traumaDecay = 0.45f;
     [Range(0f, 0.6f)] [SerializeField] private float slideRumble = 0.3f;
-    [Tooltip("The game over panel appears once the crash camera has slowed to this fraction of its starting speed.")]
     [Min(0.01f)] [SerializeField] private float cameraToStaticTime = 0.7f;
     [Range(0.02f, 0.6f)] [SerializeField] private float fadeStartSpeedFraction = 0.2f;
     [SerializeField] private float maxCinematicTime = 8f;
 
     [Header("Resume After Crash")]
-    [Tooltip("How many times the car blinks after resuming.")]
     [Min(1)] [SerializeField] private int blinkCount = 4;
-    [Tooltip("Seconds the car stays hidden / shown in each blink.")]
     [Min(0.02f)] [SerializeField] private float blinkInterval = 0.15f;
-    [Tooltip("Extra seconds of immunity after the blinking ends.")]
     [Min(0f)] [SerializeField] private float extraImmunityTime = 0.5f;
-    [Tooltip("Seconds the camera takes to glide back behind the car.")]
     [Min(0.01f)] [SerializeField] private float cameraReturnTime = 0.8f;
 
     [Header("Game Over")]
-    [Tooltip("Panel shown after a crash. Auto-found if empty (even when inactive).")]
     [SerializeField] private GameOverUI gameOverUI;
-    [Tooltip("Full-screen shattered-glass UI image shown immediately when a crash occurs.")]
     [SerializeField] private GameObject shatterGlassImage;
 
     public struct Rect2
@@ -75,8 +67,6 @@ public class CollisionHandler : MonoBehaviour
     }
 
     private readonly List<TrafficSpawner.TrafficBox> boxes = new List<TrafficSpawner.TrafficBox>();
-    // Traffic and player are moved directly by Transform, so retain previous bounds
-    // and sweep between frames to catch fast oncoming cars that would otherwise tunnel.
     private readonly Dictionary<BoxCollider, Rect2> previousTrafficRects = new Dictionary<BoxCollider, Rect2>();
     private Rect2 previousPlayerRect;
     private bool hasPreviousCollisionFrame;
@@ -109,9 +99,6 @@ public class CollisionHandler : MonoBehaviour
         if (scoreManager == null) scoreManager = FindAnyObjectByType<ScoreManager>();
         if (scoreManager != null) scoreManager.RefreshZones();
 
-        // The main crash collider belongs on the same GameObject as CarController and
-        // CollisionHandler. LowScore/HighScore colliders are child-only scoring sensors.
-        // Never select one of those child sensors as the body collider used for game-over.
         BoxCollider rootBodyBox = GetComponent<BoxCollider>();
         if (playerBox == null || playerBox.transform != transform || IsClosePassZoneCollider(playerBox))
         {
@@ -136,7 +123,6 @@ public class CollisionHandler : MonoBehaviour
 
         if (gameOverUI == null) gameOverUI = FindAnyObjectByType<GameOverUI>(FindObjectsInactive.Include);
 
-        // Keep the shatter overlay hidden until a crash occurs.
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(false);
     }
@@ -158,12 +144,9 @@ public class CollisionHandler : MonoBehaviour
                 if (canResolve && !crashed)
                 {
                     Resolve(boxes[i], currentPlayerRect, currentTrafficRect);
-                    // A low-speed bump may reposition the player. Use that corrected position
-                    // when checking the next traffic vehicle in this same frame.
                     currentPlayerRect = GetRect(playerBox);
                 }
 
-                // Store post-resolution bounds, so the next frame starts from the corrected position.
                 if (box != null && box.gameObject.activeInHierarchy)
                     previousTrafficRects[box] = GetRect(box);
             }
@@ -171,7 +154,6 @@ public class CollisionHandler : MonoBehaviour
             previousPlayerRect = GetRect(playerBox);
             hasPreviousCollisionFrame = true;
 
-            // Remove stale references from traffic objects that have been destroyed or unloaded.
             if (previousTrafficRects.Count > boxes.Count + 8)
             {
                 List<BoxCollider> stale = null;
@@ -218,8 +200,6 @@ public class CollisionHandler : MonoBehaviour
         float oz = Mathf.Min(p.cz + p.hz, t.cz + t.hz) - Mathf.Max(p.cz - p.hz, t.cz - t.hz);
         bool overlapsNow = ox > 0f && oz > 0f;
 
-        // Oncoming vehicles are always a crash. Sweep between frames as well as checking
-        // current overlap, because both vehicles are moved manually through Transform.
         if (tb.oncoming)
         {
             if (crashed) return;
@@ -232,21 +212,15 @@ public class CollisionHandler : MonoBehaviour
                 float totalSeparation = Mathf.Max(0f, requiredCenterGap - relativeZ);
                 float halfSeparation = totalSeparation * 0.5f;
 
-                // Separate both vehicles at impact, leaving the oncoming vehicle ahead.
                 Vector3 playerPosition = transform.position;
                 playerPosition.z -= halfSeparation;
                 transform.position = playerPosition;
-
-                if (logFrontHits)
-                    Debug.Log($"Head-on hit at {car.CurrentSpeedKmph:0} km/h: both vehicles stopped immediately", this);
 
                 BeginCrash(tb.box, halfSeparation);
             }
             return;
         }
 
-        // Catch same-direction vehicles that cross the player's collider between frames.
-        // The previous relative position tells us whether the traffic was ahead or behind.
         bool sweptContact = false;
         bool trafficWasAhead = false;
         if (!crashed && (!overlapsNow || t.cz <= p.cz))
@@ -261,8 +235,6 @@ public class CollisionHandler : MonoBehaviour
 
             if (trafficWasAhead)
             {
-                // Player caught a vehicle ahead. Rewind to just behind its collider so a
-                // large frame step can never leave the player on the other side.
                 float moveBack = Mathf.Max(0f, requiredCenterGap - relativeZ);
                 pos.z -= moveBack;
                 transform.position = pos;
@@ -270,8 +242,6 @@ public class CollisionHandler : MonoBehaviour
             }
             else
             {
-                // A faster same-direction vehicle caught the player's rear. Keep the player
-                // just ahead of it, matching the normal overlapping-collider response.
                 float moveForward = Mathf.Max(0f, requiredCenterGap + relativeZ);
                 pos.z += moveForward;
                 transform.position = pos;
@@ -285,14 +255,12 @@ public class CollisionHandler : MonoBehaviour
         {
             if (t.cz > p.cz)
             {
-                // Keep the player just behind the vehicle that was hit.
                 pos.z -= oz + skin;
                 transform.position = pos;
                 HandleFrontHit(tb);
             }
             else
             {
-                // A vehicle contacting the player's rear is pushed apart without a game over.
                 pos.z += oz + skin;
                 transform.position = pos;
             }
@@ -323,9 +291,6 @@ public class CollisionHandler : MonoBehaviour
 
         float limit = car.TopSpeedKmph * crashSpeedFraction;
         bool crash = car.CurrentSpeedKmph > limit;
-        if (logFrontHits)
-            Debug.Log($"Front hit at {car.CurrentSpeedKmph:0} km/h, crash above {limit:0}: {(crash ? "immediate stop" : "bump")}", this);
-
         if (crash)
         {
             BeginCrash(tb.box);
@@ -368,11 +333,9 @@ public class CollisionHandler : MonoBehaviour
 
         float relativeStep = Mathf.Abs(currentRelativeZ - previousRelativeZ);
         float expectedStep = (car.CurrentSpeedKmph / 3.6f + Mathf.Max(0f, trafficSpeed)) * Time.deltaTime;
-        // Ignore pooled cars that were teleported to a new spawn position between frames.
         if (relativeStep > Mathf.Max(halfZ * 3f, expectedStep * 2.5f + skin + 0.5f))
             return false;
 
-        // Segment vs expanded AABB in relative X/Z space (swept AABB).
         float tMin = 0f;
         float tMax = 1f;
         if (!ClipSegmentAxis(previousRelativeX, currentRelativeX - previousRelativeX,
@@ -407,24 +370,21 @@ public class CollisionHandler : MonoBehaviour
         crashed = true;
         crashedInto = hit;
 
-        // Show shattered glass immediately on impact.
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(true);
         startSpeedKmph = Mathf.Max(1f, car.CurrentSpeedKmph);
 
-        AudioManager.Crash(startSpeedKmph); // before the car is stopped, so the sound knows how fast the crash was
+        AudioManager.Crash(startSpeedKmph);
 
         float speed = car.CurrentSpeedKmph / 3.6f;
 
-        // Freeze both vehicles in this frame. TrafficSpawner also freezes all other traffic
-        // until the player resumes, and optionally separates the hit vehicle after a head-on.
         car.BeginImmediateCrashStop();
         traffic.OnPlayerCrash(hit, trafficStopDecel, true, trafficForwardSeparation);
 
         if (camTf != null)
         {
             if (cameraFollow != null) cameraFollow.enabled = false;
-            car.SetCockpitView(false); // the crash camera watches the car from outside
+            car.SetCockpitView(false);
 
             pushSpeed = speed;
             camVelocity = Vector3.zero;
@@ -434,7 +394,6 @@ public class CollisionHandler : MonoBehaviour
 
             if (cameraFollow != null && !cameraFollow.IsStaticView)
             {
-                // Not in the static view: glide there first, the push starts when the camera arrives.
                 movingToStatic = true;
                 transitionT = 0f;
                 transitionFromPos = camTf.position;
@@ -450,15 +409,10 @@ public class CollisionHandler : MonoBehaviour
         StartCoroutine(GameOverRoutine());
     }
 
-    /// <summary>
-    /// Continue after a crash: the car that was hit disappears, the player blinks and is immune for a moment,
-    /// and the run goes on from the same place, distance and points.
-    /// </summary>
     public void ResumeAfterCrash()
     {
         if (!crashed) return;
 
-        // Remove the shattered-glass overlay when resuming gameplay.
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(false);
 
@@ -487,8 +441,6 @@ public class CollisionHandler : MonoBehaviour
         }
     }
 
-    // The push and slow down effect: the camera keeps travelling forward at the speed of the crash, then slows to a stop
-    // while shaking.
     private void BeginPush(Vector3 pos, Quaternion rot)
     {
         basePos = pos;
@@ -545,7 +497,6 @@ public class CollisionHandler : MonoBehaviour
 
     private IEnumerator GameOverRoutine()
     {
-        // Wait for the camera to reach the static view, the push effect starts after that.
         while (movingToStatic) yield return null;
 
         float startSpeed = Mathf.Max(0.01f, camVelocity.z);

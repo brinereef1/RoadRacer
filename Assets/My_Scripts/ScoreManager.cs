@@ -44,30 +44,21 @@ public class ScoreManager : MonoBehaviour
     [Min(1)] [SerializeField] private int nitrousMultiplier = 2;
 
     [Header("Distance Score")]
-    [Tooltip("Every time the car travels this many meters it earns the distance points below.")]
     [Min(1f)] [SerializeField] private float distanceInterval = 50f;
     [SerializeField] private int distancePoints = 5;
 
     [Header("Oncoming Traffic")]
-    [Tooltip("Close passes with oncoming cars are riskier, so they are worth more. 1 = same as normal traffic.")]
     [Min(1f)] [SerializeField] private float oncomingClosePassMultiplier = 2f;
 
     [Header("Tagged Zones (child BoxColliders under the car)")]
-    [Tooltip("Optional direct reference to the LowScore child collider. Assigning it here avoids relying only on tags.")]
     [SerializeField] private BoxCollider lowScoreZoneCollider;
     [SerializeField] private string lowScoreTag = "LowScore";
     [SerializeField] private int lowScorePoints = 100;
-    [Tooltip("Optional direct reference to the HighScore child collider. Assigning it here avoids relying only on tags.")]
     [SerializeField] private BoxCollider highScoreZoneCollider;
     [SerializeField] private string highScoreTag = "HighScore";
     [SerializeField] private int highScorePoints = 200;
-    [Tooltip("Print one message the first time a traffic vehicle overlaps a close-pass zone.")]
-    [SerializeField] private bool logZoneHits = true;
-
     [Header("Extra Zones (optional)")]
-    [Tooltip("Additional BoxColliders used for close-pass detection. A traffic vehicle only awards one close-pass reward, using the highest overlapping zone value.")]
     [SerializeField] private ScoreZone[] zones = new ScoreZone[0];
-    [Tooltip("Prints the number of valid close-pass zones found at startup and when RefreshZones is called.")]
     [SerializeField] private bool logZoneSetup = true;
 
     [Header("Score Text")]
@@ -77,24 +68,17 @@ public class ScoreManager : MonoBehaviour
     [Header("Popup")]
     [SerializeField] private ScorePopup popupPrefab;
     [SerializeField] private RectTransform popupParent;
-    [Tooltip("Text used when a LowScore/HighScore or extra close-pass zone is triggered.")]
     [SerializeField] private string closePassPopupFormat = "CLOSE BY +{0}";
     [Min(0f)] [SerializeField] private float comboWindow = 0.3f;
-    [Tooltip("Normalized position inside the popup parent where LowScore/HighScore close-pass notifications appear. X/Y range: 0 to 1.")]
     [SerializeField] private Vector2 closePassPopupPosition = new Vector2(0.5f, 0.58f);
-    [Tooltip("Logs a clear warning when a popup reference is missing instead of silently skipping the popup.")]
     [SerializeField] private bool logPopupSetupWarnings = true;
 
     [Header("Pooled Traffic Safety")]
-    [Tooltip("A pooled traffic collider that jumps farther than this is treated as a newly spawned vehicle, so its previous close-pass state is cleared.")]
     [Min(1f)] [SerializeField] private float pooledReuseDistance = 40f;
-    [Tooltip("How long a pooled collider's previous position is remembered for reuse detection.")]
     [Min(1f)] [SerializeField] private float trafficStateMemorySeconds = 30f;
 
     private static readonly System.Predicate<BoxCollider> Gone =
         b => b == null || !b.gameObject.activeInHierarchy;
-    // Keep a pending close-pass reward even if TrafficSpawner deactivates the pooled
-    // vehicle before the combo timer expires. The popup no longer needs an active anchor.
     private static readonly System.Predicate<Pending> PendingGone = p => p.box == null;
 
     private readonly List<TrafficSpawner.TrafficBox> boxes = new List<TrafficSpawner.TrafficBox>();
@@ -103,8 +87,6 @@ public class ScoreManager : MonoBehaviour
     private readonly HashSet<BoxCollider> done = new HashSet<BoxCollider>();
     private readonly Dictionary<BoxCollider, TrafficObservation> trafficObservations =
         new Dictionary<BoxCollider, TrafficObservation>();
-    // Previous-frame rectangles allow a fast traffic vehicle to score even when it crosses
-    // a thin trigger zone entirely between two rendered frames.
     private readonly Dictionary<BoxCollider, CollisionHandler.Rect2> previousTrafficRects =
         new Dictionary<BoxCollider, CollisionHandler.Rect2>();
     private readonly Dictionary<BoxCollider, CollisionHandler.Rect2> previousZoneRects =
@@ -117,6 +99,7 @@ public class ScoreManager : MonoBehaviour
     private float distanceAccumulator;
     private bool distanceStarted;
     private bool popupSetupWarningLogged;
+    private int bankedPoints;
 
     public int Score { get; private set; }
     public float DistanceTravelled => distanceTravelled;
@@ -139,18 +122,12 @@ public class ScoreManager : MonoBehaviour
         RefreshText();
     }
 
-    /// <summary>
-    /// Rebuilds the close-pass zones from the Inspector array and the player's tagged child colliders.
-    /// Call this again if zones are created, enabled, or replaced at runtime.
-    /// </summary>
     public void RefreshZones()
     {
         if (car == null) car = FindAnyObjectByType<CarController>();
         allZones.Clear();
         previousZoneRects.Clear();
 
-        // Prefer explicit references for the two dedicated child colliders. This makes the
-        // setup reliable even if the child GameObjects have not been assigned the expected tags.
         if (lowScoreZoneCollider != null)
         {
             AddZone(new ScoreZone
@@ -188,8 +165,6 @@ public class ScoreManager : MonoBehaviour
                 string tag = box.gameObject.tag;
                 string normalizedName = NormalizeZoneName(box.gameObject.name);
 
-                // Use both tags and child GameObject names. This supports the common setup
-                // where LowScore/HighScore are child trigger objects but were left Untagged.
                 bool isLowZone = tag == lowScoreTag || normalizedName.Contains("lowscore") ||
                                  normalizedName == "low" || normalizedName == "lowzone";
                 bool isHighZone = tag == highScoreTag || normalizedName.Contains("highscore") ||
@@ -204,19 +179,6 @@ public class ScoreManager : MonoBehaviour
 
         if (logZoneSetup)
         {
-            Debug.Log($"ScoreManager: {allZones.Count} close-pass zone(s) registered.", this);
-            for (int i = 0; i < allZones.Count; i++)
-            {
-                ScoreZone zone = allZones[i];
-                if (zone != null && zone.box != null)
-                {
-                    Debug.Log($"  Close-pass zone: '{zone.label}' | GameObject: '{zone.box.gameObject.name}' | " +
-                              $"Tag: '{zone.box.gameObject.tag}' | Points: {zone.points} | " +
-                              $"Enabled: {zone.box.enabled} | Active: {zone.box.gameObject.activeInHierarchy} | " +
-                              $"IsTrigger: {zone.box.isTrigger} | Bounds: {zone.box.bounds}", this);
-                }
-            }
-
             if (allZones.Count == 0)
             {
                 Debug.LogWarning("ScoreManager: no close-pass zones were registered. Drag the LowScore and " +
@@ -303,7 +265,6 @@ public class ScoreManager : MonoBehaviour
         pending.RemoveAll(PendingGone);
         PruneInactiveZones();
 
-        // Traffic proximity rewards are awarded only by the close-pass zones.
         UpdateClosePassZones();
         ResolvePendingPopups();
     }
@@ -326,9 +287,6 @@ public class ScoreManager : MonoBehaviour
 
                 if (teleported)
                 {
-                    // A pooled GameObject has become a different traffic vehicle. Finish any
-                    // close-pass reward earned by the previous use before resetting its state.
-                    // Finish any close-pass reward earned by the previous pooled use, then reset it.
                     ResolvePendingForBox(box);
                     done.Remove(box);
                     RemovePending(box);
@@ -388,17 +346,9 @@ public class ScoreManager : MonoBehaviour
                     ? oldTrafficRect
                     : trafficRect;
 
-                // A normal trigger callback can miss fast objects when both vehicles are moved
-                // directly by Transform. Test current overlap AND the swept path between frames.
                 if (!RectsOverlap(zoneRect, trafficRect) &&
                     !SweptRectsOverlap(previousZoneRect, zoneRect, previousTrafficRect, trafficRect))
                     continue;
-
-                if (logZoneHits)
-                {
-                    Debug.Log($"ScoreManager: CLOSE BY detected. Traffic '{trafficBox.gameObject.name}' " +
-                              $"overlapped player zone '{zone.label}' ({zone.points} points).", this);
-                }
 
                 int zonePoints = boxes[k].oncoming
                     ? Mathf.RoundToInt(zone.points * oncomingClosePassMultiplier)
@@ -416,14 +366,11 @@ public class ScoreManager : MonoBehaviour
                 }
                 else if (zonePoints > existing.points)
                 {
-                    // If several extra zones overlap the same traffic vehicle, keep only the best reward.
                     existing.points = zonePoints;
                 }
             }
         }
 
-        // Store current sensor positions after all pairs have been checked. Zones are attached
-        // to CarController and therefore move each frame with the player.
         for (int i = 0; i < allZones.Count; i++)
         {
             ScoreZone zone = allZones[i];
@@ -539,10 +486,7 @@ public class ScoreManager : MonoBehaviour
             done.Add(item.box);
 
         AddPoints(item.points, ScoreCategory.ClosePass);
-        string vehicleName = item.box != null ? item.box.name : "traffic vehicle";
         string popupMessage = string.Format(closePassPopupFormat, item.points);
-        if (logZoneHits)
-            Debug.Log($"ScoreManager: showing close-pass popup '{popupMessage}' for '{vehicleName}'.", this);
         SpawnScreenPopup(popupMessage, closePassPopupPosition);
     }
 
@@ -579,7 +523,6 @@ public class ScoreManager : MonoBehaviour
         return false;
     }
 
-    /// <summary>True when a collider is registered as a close-pass scoring zone.</summary>
     public bool IsScoreZoneCollider(BoxCollider box)
     {
         return box != null && HasZone(box);
@@ -587,8 +530,6 @@ public class ScoreManager : MonoBehaviour
 
     private void PruneInactiveZones()
     {
-        // Keep configured zones in the list when temporarily inactive; they can become active again.
-        // Invalid references are removed so a destroyed zone cannot break the scoring loop.
         for (int i = allZones.Count - 1; i >= 0; i--)
         {
             if (allZones[i] == null || allZones[i].box == null)
@@ -642,7 +583,6 @@ public class ScoreManager : MonoBehaviour
     private ScorePopup CreatePopupInstance()
     {
         ScorePopup popup = Instantiate(popupPrefab, popupParent);
-        // Also supports a prefab that was accidentally saved inactive.
         popup.gameObject.SetActive(true);
         ((RectTransform)popup.transform).SetAsLastSibling();
         return popup;
@@ -668,7 +608,6 @@ public class ScoreManager : MonoBehaviour
         }
         else
         {
-            // A world camera is unavailable, but the notification should still be visible.
             popup.PlayAtNormalizedPosition(message, popupParent, new Vector2(0.5f, 0.62f));
         }
     }
@@ -677,5 +616,14 @@ public class ScoreManager : MonoBehaviour
     {
         if (scoreText != null)
             scoreText.text = string.Format(scoreFormat, Score);
+    }
+
+    public void BankUnclaimedPoints()
+    {
+        int gained = Score - bankedPoints;
+        if (gained <= 0) return;
+
+        bankedPoints = Score;
+        CoinWallet.Add(gained);
     }
 }

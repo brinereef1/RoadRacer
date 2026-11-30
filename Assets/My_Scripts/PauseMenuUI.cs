@@ -2,8 +2,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Put this on an object that is always active (NOT on the panel itself, or the pause key would stop working
-// while it is hidden). The panel can stay active or inactive in the scene, it is hidden on start.
 public class PauseMenuUI : MonoBehaviour
 {
     [Header("References (auto-found if empty)")]
@@ -14,9 +12,7 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private CanvasGroup panel;
 
     [Header("Buttons")]
-    [Tooltip("Optional on-screen button that opens the pause panel.")]
     [SerializeField] private Button pauseButton;
-    [Tooltip("Optional button on the panel that closes it and continues the game.")]
     [SerializeField] private Button continueButton;
     [SerializeField] private Button restartButton;
     [SerializeField] private Button mainMenuButton;
@@ -24,18 +20,12 @@ public class PauseMenuUI : MonoBehaviour
 
     [Header("Input")]
     [SerializeField] private KeyCode pauseKey = KeyCode.Escape;
-    [Tooltip("Second key that also toggles the pause menu (handy in the editor, where Esc can be grabbed by the editor).")]
     [SerializeField] private KeyCode altPauseKey = KeyCode.P;
 
-    [Header("Debug")]
-    [SerializeField] private bool logPauseEvents = true;
-
     [Header("Scenes")]
-    [Tooltip("Scene name of the main menu. Leave empty to use build index 0.")]
     [SerializeField] private string mainMenuSceneName = "MainMenu";
 
     [Header("Options")]
-    [Tooltip("Restart in the middle of a run still adds the points earned so far to your coins.")]
     [SerializeField] private bool bankPointsOnRestart = true;
     [SerializeField] private bool pauseAudio = true;
 
@@ -88,13 +78,7 @@ public class PauseMenuUI : MonoBehaviour
     public void Pause()
     {
         if (isPaused || leaving) return;
-        if (car != null && car.IsCrashed)
-        {
-            if (logPauseEvents) Debug.Log("PauseMenuUI: cannot pause, the car has crashed.", this);
-            return;
-        }
-
-        if (logPauseEvents) Debug.Log("PauseMenuUI: paused.", this);
+        if (car != null && car.IsCrashed) return;
 
         isPaused = true;
         Time.timeScale = 0f;
@@ -113,8 +97,6 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (!isPaused) return;
 
-        if (logPauseEvents) Debug.Log("PauseMenuUI: continued.", this);
-
         ReleasePause();
         HidePanel();
     }
@@ -130,8 +112,6 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (panel == null) return;
 
-        // Hidden through the CanvasGroup only. Deactivating the object would also switch this script off
-        // when it sits on the panel, and the pause key would never work again.
         panel.alpha = 0f;
         panel.interactable = false;
         panel.blocksRaycasts = false;
@@ -143,7 +123,7 @@ public class PauseMenuUI : MonoBehaviour
         leaving = true;
 
         if (bankPointsOnRestart && score != null && score.Score > 0)
-            CoinWallet.Add(score.Score);
+            score.BankUnclaimedPoints();
 
         ReleasePause();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

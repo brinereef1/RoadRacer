@@ -27,7 +27,6 @@ public class ScorePopup : MonoBehaviour
     private float age;
     private float total;
 
-    /// <summary>Shows a popup above a world-space anchor.</summary>
     public void Play(string text, Transform anchorTransform, Vector3 offsetInAnchor, Camera camera, RectTransform parent)
     {
         if (!Initialize(text, parent)) return;
@@ -49,10 +48,6 @@ public class ScorePopup : MonoBehaviour
         Place(0f);
     }
 
-    /// <summary>
-    /// Shows a popup at a stable screen position. This is useful for an overtake feed because the passed traffic
-    /// vehicle may already be behind or outside the chase camera's view.
-    /// </summary>
     public void PlayAtNormalizedPosition(string text, RectTransform parent, Vector2 normalizedPosition)
     {
         if (!Initialize(text, parent)) return;

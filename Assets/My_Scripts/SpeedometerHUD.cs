@@ -3,10 +3,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// Drives the speedometer fill and the run-distance label.
-/// Distance is displayed as a whole number with no unit suffix.
-/// </summary>
 [DisallowMultipleComponent]
 public class SpeedometerHUD : MonoBehaviour
 {
@@ -15,23 +11,16 @@ public class SpeedometerHUD : MonoBehaviour
     [SerializeField] private ScoreManager scoreManager;
 
     [Header("Speedometer UI")]
-    [Tooltip("The coloured arc image placed over the speedometer background arc.")]
     [SerializeField] private Image speedFillImage;
-    [Tooltip("Optional numeric speed label. Leave empty if your existing speed text is driven elsewhere.")]
     [SerializeField] private TMP_Text speedValueText;
 
     [Header("Distance UI")]
-    [Tooltip("Displays rounded whole metres, for example 125. No unit suffix is added.")]
     [SerializeField] private TMP_Text distanceText;
 
     [Header("Fill Settings")]
-    [Tooltip("0 = automatically use the vehicle's nitrous top speed as the full-scale value.")]
     [Min(0f)] [SerializeField] private float displayMaxSpeedKmph = 0f;
-    [Tooltip("Automatically configure the fill image as a radial 360 fill. Turn off if you have configured a custom fill method in the Inspector.")]
     [SerializeField] private bool configureRadialFill = true;
-    [Tooltip("Direction used by the radial fill image.")]
     [SerializeField] private bool fillClockwise = true;
-    [Tooltip("Unity Image.Origin360: 0 = Bottom, 1 = Right, 2 = Top, 3 = Left.")]
     [Range(0, 3)] [SerializeField] private int radialFillOrigin = 0;
 
     private static readonly CultureInfo NumberCulture = CultureInfo.InvariantCulture;

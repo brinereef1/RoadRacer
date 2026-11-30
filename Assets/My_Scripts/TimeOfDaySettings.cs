@@ -7,18 +7,14 @@ public enum TimeOfDay
     Night
 }
 
-// Light settings of one time of day.
 [System.Serializable]
 public class TimeOfDayPreset
 {
-    [Tooltip("The Filter color of the directional light (the light color when Use Color Temperature is on).")]
     public Color filter = Color.white;
 
-    [Tooltip("The Temperature of the directional light in Kelvin. Low = warm / orange, high = cool / blue.")]
     [Min(1000f)] public float temperature = 6570f;
 }
 
-// The time of day chosen in the main menu. It is carried over to the game scene, where TimeOfDaySetup applies it.
 public static class TimeOfDaySelection
 {
     public static bool HasSelection { get; private set; }

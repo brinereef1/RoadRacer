@@ -4,9 +4,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Celebration effects for the upgrade Confirm button. Everything is built in code, so it works with no assets or setup:
-// VehicleUpgradeUI creates one automatically if the scene has none. Add it yourself to tweak the look
-// or to hook up the optional screen flash, banner text and sound.
 public class UpgradeEffects : MonoBehaviour
 {
     [Header("Colors")]
@@ -14,40 +11,30 @@ public class UpgradeEffects : MonoBehaviour
     [SerializeField] private Color highlightColor = Color.white;
 
     [Header("Vehicle")]
-    [Tooltip("The vehicle pops up in size and settles back with a springy wobble.")]
     [SerializeField] private bool punchVehicle = true;
     [Range(0f, 0.3f)] [SerializeField] private float vehiclePunchScale = 0.07f;
     [Min(0.1f)] [SerializeField] private float vehiclePunchTime = 0.7f;
 
     [Header("Particles")]
     [SerializeField] private bool particles = true;
-    [Tooltip("Optional. Leave empty to use a built-in soft glow material.")]
     [SerializeField] private Material particleMaterial;
-    [Tooltip("Sparks flying out of the vehicle.")]
     [Min(0)] [SerializeField] private int burstCount = 70;
-    [Tooltip("Glowing dots rising around the vehicle.")]
     [Min(0)] [SerializeField] private int sparkleCount = 50;
-    [Tooltip("A ring that expands from the ground under the vehicle.")]
     [SerializeField] private bool shockwaveRing = true;
 
     [Header("Light")]
-    [Tooltip("A short glow from a point light on the vehicle.")]
     [SerializeField] private bool lightPulse = true;
     [Min(0f)] [SerializeField] private float lightIntensity = 5f;
 
     [Header("Camera")]
-    [Tooltip("A quick zoom-in punch of the showroom camera.")]
     [SerializeField] private bool cameraPunch = true;
-    [Tooltip("Field of view degrees removed at the peak (for an orthographic camera: percent of its size).")]
     [Range(0f, 15f)] [SerializeField] private float cameraPunchAmount = 5f;
 
     [Header("Screen Flash (optional)")]
-    [Tooltip("A full-screen Image (white, raycast target off). Leave empty to skip.")]
     [SerializeField] private Image screenFlash;
     [Range(0f, 1f)] [SerializeField] private float screenFlashAlpha = 0.3f;
 
     [Header("Banner (optional)")]
-    [Tooltip("A text that pops in and fades out, e.g. in the middle of the screen. Leave empty to skip.")]
     [SerializeField] private TMP_Text bannerText;
     [SerializeField] private string bannerString = "UPGRADED!";
 
@@ -92,9 +79,6 @@ public class UpgradeEffects : MonoBehaviour
         if (runtimeTexture != null) Destroy(runtimeTexture);
     }
 
-    // ---------------------------------------------------------------- vehicle
-
-    /// <summary>Sparks, ring, glow, size punch and camera punch around the vehicle.</summary>
     public void PlayVehicle(Transform vehicle, Camera cam)
     {
         if (vehicle == null) return;
@@ -180,7 +164,7 @@ public class UpgradeEffects : MonoBehaviour
         go.transform.position = position;
 
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // configure while stopped
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
         psr.material = mat;
@@ -188,7 +172,6 @@ public class UpgradeEffects : MonoBehaviour
         return ps;
     }
 
-    // Sparks that fly out of the vehicle in every direction and fade away.
     private void SpawnBurst(Bounds b, Material mat)
     {
         ParticleSystem ps = CreateSystem("UpgradeBurst", b.center, mat);
@@ -226,7 +209,6 @@ public class UpgradeEffects : MonoBehaviour
         ps.Play();
     }
 
-    // Glowing dots that drift upward around the whole vehicle.
     private void SpawnSparkles(Bounds b, Material mat)
     {
         ParticleSystem ps = CreateSystem("UpgradeSparkles", b.center, mat);
@@ -271,14 +253,13 @@ public class UpgradeEffects : MonoBehaviour
         ps.Play();
     }
 
-    // A glowing ring that expands over the ground and fades.
     private IEnumerator Shockwave(Bounds b, Material mat)
     {
         Vector3 center = new Vector3(b.center.x, b.min.y + 0.05f, b.center.z);
 
         GameObject go = new GameObject("UpgradeRing");
         go.transform.position = center;
-        go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // the line faces up, so it lies flat on the ground
+        go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
 
         const int points = 72;
         LineRenderer line = go.AddComponent<LineRenderer>();
@@ -359,7 +340,7 @@ public class UpgradeEffects : MonoBehaviour
         {
             t += Time.unscaledDeltaTime;
             float pulse = Mathf.Sin(Mathf.Clamp01(t / duration) * Mathf.PI);
-            pulse = pulse * pulse * (3f - 2f * pulse); // softer in and out
+            pulse = pulse * pulse * (3f - 2f * pulse);
 
             if (ortho) cam.orthographicSize = cameraBaseValue * (1f - cameraPunchAmount * 0.01f * pulse);
             else cam.fieldOfView = cameraBaseValue - cameraPunchAmount * pulse;
@@ -378,9 +359,6 @@ public class UpgradeEffects : MonoBehaviour
         punchedCamera = null;
     }
 
-    // ---------------------------------------------------------------- ui + general
-
-    /// <summary>Springy size punch for a UI element (or anything with a transform).</summary>
     public void PunchUI(Transform target, float delay = 0f, float strength = 0.3f)
     {
         if (target == null) return;
@@ -419,7 +397,6 @@ public class UpgradeEffects : MonoBehaviour
         punchRoutines.Remove(target);
     }
 
-    /// <summary>Colors a UI graphic and fades it back to the color it had.</summary>
     public void FlashGraphic(Graphic target, Color flashColor, float duration = 0.6f, float delay = 0f)
     {
         if (target == null) return;
@@ -437,7 +414,6 @@ public class UpgradeEffects : MonoBehaviour
         for (float w = 0f; w < delay; w += Time.unscaledDeltaTime)
             yield return null;
 
-        // The color to return to is read at the end, so a color change made in the meantime is respected.
         float t = 0f;
         while (t < duration && target != null)
         {
@@ -455,7 +431,6 @@ public class UpgradeEffects : MonoBehaviour
         }
     }
 
-    /// <summary>Quick full-screen flash (needs the optional Screen Flash image).</summary>
     public void PlayScreenFlash()
     {
         if (screenFlash == null) return;
@@ -484,7 +459,6 @@ public class UpgradeEffects : MonoBehaviour
         screenFlashRoutine = null;
     }
 
-    /// <summary>Pops the banner text in, holds it and fades it out (needs the optional Banner Text).</summary>
     public void PlayBanner()
     {
         if (bannerText == null) return;
@@ -509,7 +483,6 @@ public class UpgradeEffects : MonoBehaviour
         {
             t += Time.unscaledDeltaTime;
             float k = Mathf.Clamp01(t / popTime);
-            // overshoots past 1 and settles
             float s = 1f + 2.2f * Mathf.Pow(k - 1f, 3f) + 1.2f * Mathf.Pow(k - 1f, 2f);
             tf.localScale = baseScale * Mathf.Max(0.01f, s);
             bannerText.alpha = Mathf.Clamp01(k * 2f);
