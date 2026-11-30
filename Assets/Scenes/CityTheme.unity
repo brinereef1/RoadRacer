@@ -64025,14 +64025,16 @@ MonoBehaviour:
   tireGroupName: AUTOBLACK
   frontLeftName: TIRE2
   frontRightName: TIRE1
-  dustColor: {r: 0.6, g: 0.49, b: 0.36, a: 0.38}
-  smokeColor: {r: 0.77, g: 0.79, b: 0.81, a: 0.3}
-  dustRate: 22
-  smokeRate: 18
-  dustStartsAt: 2
-  brakingStartsAt: 7
-  sidewaysStartsAt: 2
-  sampleInterval: 0.05
+  dustColor: {r: 0.6226415, g: 0.47650465, b: 0.30427197, a: 0.78431374}
+  smokeColor: {r: 0.2184478, g: 0.22721508, b: 0.23773581, a: 0.78431374}
+  dustRate: 38
+  smokeRate: 30
+  dustSpacing: 0.05
+  smokeSpacing: 0.05
+  dustStartsAt: 0.8
+  brakingStartsAt: 0.3
+  sidewaysStartsAt: 0.9
+  sampleInterval: 0.01
 --- !u!1 &1778480978
 GameObject:
   m_ObjectHideFlags: 0
