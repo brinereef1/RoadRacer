@@ -1258,7 +1258,7 @@ GameObject:
   - component: {fileID: 1587898706814274968}
   - component: {fileID: 4704537929833108572}
   - component: {fileID: 1158531598854007438}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: polySurface22749
   m_TagString: Untagged
   m_Icon: {fileID: 0}

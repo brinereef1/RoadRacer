@@ -1,0 +1,284 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public partial class TrafficSpawner
+{
+    private void FillOncoming()
+    {
+        int oncomingLanes = FirstSameLane;
+        if (!twoWayTraffic || oncomingLanes <= 0) return;
+
+        float playerMs = carController.CurrentSpeedKmph * KmphToUnits;
+        float aheadLimit = TargetZ() + Mathf.Max(oncomingSpawnAhead, playerMs * spawnAheadSeconds);
+        float density = Mathf.Max(0.1f, levels[levelIndex].spawnDensity);
+
+        nextOncomingZ = Mathf.Max(nextOncomingZ, TargetZ() + oncomingMinSpawnAhead);
+
+        while (nextOncomingZ <= aheadLimit)
+        {
+            int lane = Random.Range(0, oncomingLanes);
+            if (IsSpawnClear(carController.GetLaneCenterX(lane), nextOncomingZ))
+            {
+                float kmph = Random.Range(oncomingSpeedKmph.x, oncomingSpeedKmph.y);
+                SpawnCar(PickPrefabIndex(), lane, nextOncomingZ, kmph * KmphToUnits, Archetype.Normal, -1);
+            }
+            nextOncomingZ += Random.Range(oncomingSpawnGapZ.x, oncomingSpawnGapZ.y) / density;
+        }
+    }
+
+    private void FillAhead()
+    {
+        FillOncoming();
+
+        float playerMs = carController.CurrentSpeedKmph * KmphToUnits;
+        float aheadLimit = TargetZ() + Mathf.Max(spawnAheadDistance, playerMs * spawnAheadSeconds);
+        float density = Mathf.Max(0.1f, levels[levelIndex].spawnDensity);
+
+        while (nextSpawnZ <= aheadLimit)
+        {
+            if (Random.value < formationChance && TrySpawnFormation(nextSpawnZ))
+            {
+                nextSpawnZ += Random.Range(formationRecovery.x, formationRecovery.y) / density;
+                continue;
+            }
+
+            if (TryPickLane(nextSpawnZ, out int lane))
+            {
+                Archetype type = RollArchetype();
+                SpawnCar(PickPrefabIndex(), lane, nextSpawnZ, RollSpeed(type), type);
+            }
+            nextSpawnZ += Random.Range(spawnGapZ.x, spawnGapZ.y) / density;
+        }
+    }
+
+    private bool TrySpawnFormation(float z)
+    {
+        int laneCount = carController.LaneCount;
+        int firstLane = FirstSameLane;
+        int sameLanes = laneCount - firstLane;
+        if (sameLanes < 3) return false;
+
+        int open = Mathf.Clamp(Random.Range(formationOpenLanes.x, formationOpenLanes.y + 1), 1, sameLanes - 1);
+        int openStart = Random.Range(firstLane, laneCount - open + 1);
+        float baseKmph = Random.Range(trafficSpeedKmph.x, trafficSpeedKmph.y);
+        int spawned = 0;
+
+        for (int lane = firstLane; lane < laneCount; lane++)
+        {
+            if (lane >= openStart && lane < openStart + open) continue;
+
+            float zz = z + Random.Range(0f, formationStagger);
+            if (!IsSpawnClear(carController.GetLaneCenterX(lane), zz)) continue;
+
+            float speed = baseKmph * Random.Range(0.95f, 1.05f) * KmphToUnits;
+            ActiveCar c = SpawnCar(PickPrefabIndex(), lane, zz, speed, Archetype.Normal);
+            if (c == null) continue;
+
+            c.aggressive = false;
+            c.changesLeft = 0;
+            spawned++;
+
+            bool besideGap = lane == openStart - 1 || lane == openStart + open;
+            if (laneChangesActive && open >= 2 && besideGap && Random.value < gapCloserChance)
+            {
+                c.changesLeft = 1;
+                c.nextChangeTimer = Random.Range(0.5f, 1.5f);
+                c.preferLane = lane < openStart ? lane + 1 : lane - 1;
+            }
+        }
+        return spawned >= 2;
+    }
+
+    private bool TryPickLane(float spawnZ, out int lane)
+    {
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            int candidate = Random.Range(FirstSameLane, carController.LaneCount);
+            if (IsSpawnClear(carController.GetLaneCenterX(candidate), spawnZ))
+            {
+                lane = candidate;
+                return true;
+            }
+        }
+        lane = 0;
+        return false;
+    }
+
+    private bool IsSpawnClear(float laneX, float z)
+    {
+        float overlap = Overlap;
+        for (int i = 0; i < active.Count; i++)
+        {
+            ActiveCar o = active[i];
+            if (o.go == null) continue;
+
+            bool inLane = Mathf.Abs(o.x - laneX) < overlap || (o.changing && Mathf.Abs(o.endX - laneX) < overlap);
+            if (inLane && Mathf.Abs(o.z - z) < minLaneGapZ) return false;
+        }
+        return true;
+    }
+
+    private void RecycleBehind()
+    {
+        float behindLimit = TargetZ() - despawnBehindDistance;
+
+        for (int i = active.Count - 1; i >= 0; i--)
+        {
+            ActiveCar car = active[i];
+            if (car.go != null && car.z >= behindLimit) continue;
+
+            if (car.go != null)
+            {
+                StopRearIndicators(car);
+                car.go.SetActive(false);
+                GetPool(car.prefabIndex).Enqueue(car.go);
+            }
+            car.go = null;
+            freeStates.Push(car);
+            active.RemoveAt(i);
+        }
+    }
+
+    private ActiveCar SpawnCar(int prefabIndex, int lane, float z, float speedUnits, Archetype type, int dir = 1)
+    {
+        GameObject prefab = trafficPrefabs[prefabIndex];
+        if (prefab == null) return null;
+
+        Queue<GameObject> pool = GetPool(prefabIndex);
+        GameObject go = pool.Count > 0 ? pool.Dequeue() : Instantiate(prefab, container);
+
+        TrafficLevel level = levels[levelIndex];
+        bool canChange = dir > 0 && type != Archetype.Slow && level.laneChangesPerCar.y > 0;
+
+        ActiveCar c = freeStates.Count > 0 ? freeStates.Pop() : new ActiveCar();
+        c.go = go;
+        c.dir = dir;
+        c.prefabIndex = prefabIndex;
+        c.type = type;
+        c.x = carController.GetLaneCenterX(lane);
+        c.z = z;
+        c.cruise = speedUnits;
+        c.speed = speedUnits;
+        c.lane = lane;
+        c.blocked = false;
+        c.cuttingIn = false;
+        c.changing = false;
+        c.changeT = 0f;
+        c.startX = c.endX = c.x;
+        c.nextChangeTimer = 0f;
+        c.triggerTTC = Random.Range(triggerTime.x, triggerTime.y);
+        c.signalling = false;
+        c.preferLane = -1;
+        c.yielding = false;
+        c.yieldMode = YieldMode.None;
+        c.yieldTimer = 0f;
+        c.crashed = false;
+        c.joltAmp = 0f;
+        c.box = go.GetComponentInChildren<BoxCollider>(true);
+        CacheRearIndicators(c, go);
+        c.aggressive = canChange && Random.value < level.cutInChance;
+        c.changesLeft = canChange && Random.value < level.laneChangeChance
+            ? Random.Range(level.laneChangesPerCar.x, level.laneChangesPerCar.y + 1)
+            : 0;
+
+        ApplyTransform(c);
+        go.SetActive(true);
+        active.Add(c);
+        return c;
+    }
+
+    private bool IsFrequentVehicle(GameObject prefab)
+    {
+        if (prefab == null || string.IsNullOrWhiteSpace(frequentVehicleName)) return false;
+
+        string prefabName = prefab.name.Trim();
+        string target = frequentVehicleName.Trim();
+        return prefabName.Equals(target, System.StringComparison.OrdinalIgnoreCase) ||
+               prefabName.StartsWith(target, System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RebuildPrefabWeights()
+    {
+        prefabWeights = new float[trafficPrefabs.Length];
+        prefabWeightTotal = 0f;
+        weightedForName = frequentVehicleName;
+        weightedForValue = frequentVehicleWeight;
+        float frequentTotal = 0f;
+
+        for (int i = 0; i < trafficPrefabs.Length; i++)
+        {
+            bool frequent = IsFrequentVehicle(trafficPrefabs[i]);
+            prefabWeights[i] = frequent ? Mathf.Max(1f, frequentVehicleWeight) : 1f;
+            prefabWeightTotal += prefabWeights[i];
+
+            if (frequent)
+            {
+                frequentTotal += prefabWeights[i];
+            }
+        }
+
+        if (frequentTotal <= 0f)
+        {
+            if (!string.IsNullOrWhiteSpace(frequentVehicleName))
+                Debug.LogWarning($"TrafficSpawner: no traffic prefab is named '{frequentVehicleName}', so no vehicle is spawned more often. " +
+                                 "Check the prefab names in Traffic Prefabs.", this);
+            return;
+        }
+
+    }
+
+    private int PickPrefabIndex()
+    {
+        if (prefabWeights == null || prefabWeights.Length != trafficPrefabs.Length ||
+            weightedForName != frequentVehicleName || !Mathf.Approximately(weightedForValue, frequentVehicleWeight))
+            RebuildPrefabWeights();
+
+        int picked = prefabWeights.Length - 1;
+        float roll = Random.value * prefabWeightTotal;
+        for (int i = 0; i < prefabWeights.Length; i++)
+        {
+            roll -= prefabWeights[i];
+            if (roll <= 0f) { picked = i; break; }
+        }
+
+        return picked;
+    }
+
+    private Queue<GameObject> GetPool(int prefabIndex)
+    {
+        if (!pools.TryGetValue(prefabIndex, out Queue<GameObject> pool))
+        {
+            pool = new Queue<GameObject>();
+            pools[prefabIndex] = pool;
+        }
+        return pool;
+    }
+
+    private Archetype RollArchetype()
+    {
+        float r = Random.value;
+        if (r < slowChance) return Archetype.Slow;
+        if (r < slowChance + fastChance) return Archetype.Fast;
+        return Archetype.Normal;
+    }
+
+    private float RollSpeed(Archetype t)
+    {
+        float kmph;
+        switch (t)
+        {
+            case Archetype.Slow:
+                kmph = Random.Range(slowSpeedKmph.x, slowSpeedKmph.y);
+                break;
+            case Archetype.Fast:
+                kmph = Random.Range(fastSpeedKmph.x, fastSpeedKmph.y);
+                kmph = Mathf.Max(kmph, carController.CurrentSpeedKmph * fastPlayerRatio);
+                kmph = Mathf.Min(kmph, carController.NitrousTopSpeedKmph * 0.9f);
+                break;
+            default:
+                kmph = Random.Range(trafficSpeedKmph.x, trafficSpeedKmph.y);
+                break;
+        }
+        return kmph * KmphToUnits;
+    }
+}

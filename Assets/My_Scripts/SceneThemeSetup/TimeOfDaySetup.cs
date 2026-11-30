@@ -48,7 +48,7 @@ public class TimeOfDaySetup : MonoBehaviour
         if (RenderSettings.sun != null) return RenderSettings.sun;
 
         Light best = null;
-        foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+        foreach (Light l in FindObjectsByType<Light>())
         {
             if (l.type != LightType.Directional) continue;
             if (best == null || l.intensity > best.intensity) best = l;

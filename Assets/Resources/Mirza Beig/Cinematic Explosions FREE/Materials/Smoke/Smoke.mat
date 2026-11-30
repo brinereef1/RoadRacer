@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Smoke
-  m_Shader: {fileID: 4800000, guid: b7839dad95683814aa64166edc107ae2, type: 3}
+  m_Shader: {fileID: 4800000, guid: 0406db5a14f94604a8c57ccfbc9f3b46, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -65,6 +65,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: a48f8e84db3c2e049bf57857bea965ef, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 4f9b31c25d66f2c40a860d0c36dba091, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -107,6 +111,7 @@ Material:
     - Vector1_392a4b66f32049d9ab1084f3a8c71a0a: 8
     - Vector1_70743c15ff3e490cb232c8512c705597: 0
     - Vector1_d1ebd2a9a3e148b987344089daf08854: 8
+    - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaClipThreshold: 0
     - _AlphaClipThresholdShadow: 0.5
@@ -153,6 +158,7 @@ Material:
     - _ROTATE_UV_TRAIL: 0
     - _ReceiveShadows: 1
     - _SPRITE_ORIENTATION: 0
+    - _SampleGI: 0
     - _ShadowStrength: 10
     - _Shadows_strength: 1
     - _Smoothness: 0.3
@@ -165,6 +171,7 @@ Material:
     - _Surface: 1
     - _USE_MOTION_VECTOR: 0
     - _VertexColourtoEmission: 0
+    - _XRMotionVectorsPass: 1
     - _ZWrite: 0
     m_Colors:
     - Color_e6caed8b54cd469fa5d7c358c90c19cc: {r: 1, g: 1, b: 1, a: 0}

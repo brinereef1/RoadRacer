@@ -10715,7 +10715,6 @@ MonoBehaviour:
   pauseButton: {fileID: 1877277977}
   checkNitroButton: 1
   fixBlockingGraphics: 1
-  logVisibility: 1
   cameraFollow: {fileID: 330585548}
   pauseMenu: {fileID: 482409317}
   gameOver: {fileID: 1824356263}
@@ -28478,7 +28477,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TimeOfDaySetup
   directionalLight: {fileID: 410087040}
   updateEnvironment: 1
-  logApplied: 1
 --- !u!1 &412037067
 GameObject:
   m_ObjectHideFlags: 0
@@ -32093,7 +32091,6 @@ MonoBehaviour:
   exitButton: {fileID: 481699702}
   pauseKey: 27
   altPauseKey: 112
-  logPauseEvents: 1
   mainMenuSceneName: MainMenu
   bankPointsOnRestart: 1
   pauseAudio: 1
@@ -49111,6 +49108,7 @@ GameObject:
   - component: {fileID: 863190148}
   - component: {fileID: 863190147}
   - component: {fileID: 863190146}
+  - component: {fileID: 863190152}
   m_Layer: 0
   m_Name: MainCar
   m_TagString: Untagged
@@ -49206,7 +49204,6 @@ MonoBehaviour:
   skin: 0.02
   rearBias: 1
   crashSpeedFraction: 0.85
-  logFrontHits: 1
   bumpSpeedFactor: 0.5
   bumpPushSpeed: 6
   bumpPitch: 3
@@ -49303,8 +49300,6 @@ MonoBehaviour:
   blockOverRevDownshift: 1
   overRevTolerance: 1.05
   engineBrakeMultiplier: 1.5
-  logGearShifts: 1
-  logTopSpeedReached: 1
   shiftDipPitch: 2.2
   shiftSurgePitch: 4
   shiftPitchFrequency: 3.2
@@ -49315,7 +49310,7 @@ MonoBehaviour:
   nitrousTopSpeedKmph: 200
   nitrousAccelerationKmph: 45
   nitrousCapacitySeconds: 3
-  nitrousRefillRate: 0.5
+  nitrousRefillRate: 0.3
   nitrousFillImage: {fileID: 623434098}
   motionBlurVolume: {fileID: 832575518}
   nitroMotionBlurFollowSpeed: 5
@@ -49324,7 +49319,7 @@ MonoBehaviour:
     exhaustName: NitroExhaust
     previewKey: 290
     flameLength: 2
-    flameWidth: 2
+    flameWidth: 4
     coreColor: {r: 0.82, g: 0.93, b: 1, a: 1}
     flameColor: {r: 0.2, g: 0.45, b: 1, a: 1}
     tipColor: {r: 1, g: 0.5, b: 0.15, a: 1}
@@ -49408,6 +49403,37 @@ Transform:
   - {fileID: 1654153118}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &863190152
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 863190145}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a27cd79c079e12d49a11eec70edeba51, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TireSurfaceEffects
+  groundLayers:
+    serializedVersion: 2
+    m_Bits: 8
+  dirtLayers:
+    serializedVersion: 2
+    m_Bits: 8
+  additionalWheelNames: []
+  bindOwnModel: 0
+  tireGroupName: AUTOBLACK
+  frontLeftName: TIRE2
+  frontRightName: TIRE1
+  dustColor: {r: 0.6, g: 0.49, b: 0.36, a: 0.38}
+  smokeColor: {r: 0.77, g: 0.79, b: 0.81, a: 0.3}
+  dustRate: 100
+  smokeRate: 100
+  dustStartsAt: 2
+  brakingStartsAt: 7
+  sidewaysStartsAt: 2
+  sampleInterval: 0.01
 --- !u!1 &864856551
 GameObject:
   m_ObjectHideFlags: 0
@@ -72904,7 +72930,6 @@ MonoBehaviour:
   highScoreZoneCollider: {fileID: 469724045}
   highScoreTag: HighScore
   highScorePoints: 200
-  logZoneHits: 1
   zones:
   - label: Zone 1
     box: {fileID: 0}
@@ -76936,7 +76961,6 @@ MonoBehaviour:
   - {fileID: 1417914128536625473, guid: a7292ce1cc9ae9842b553a30e0be2710, type: 3}
   frequentVehicleName: AUTO
   frequentVehicleWeight: 20
-  logFrequentVehicleShare: 1
   target: {fileID: 863190151}
   spawnY: 0.08
   facingYaw: 0
