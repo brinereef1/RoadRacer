@@ -240,8 +240,11 @@ public sealed class TireSurfaceEffects : MonoBehaviour
 
         var size = plume.sizeOverLifetime;
         size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(
-            1f, AnimationCurve.EaseInOut(0f, 0.65f, 1f, 2.35f));
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0.00f, 0.65f),
+            new Keyframe(0.18f, 1.35f),
+            new Keyframe(0.55f, 2.80f),
+            new Keyframe(1.00f, 4.00f)));
 
         var fade = new Gradient();
         fade.SetKeys(
@@ -263,6 +266,17 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         color.color = fade;
 
         var renderer = plume.GetComponent<ParticleSystemRenderer>();
+        var noise = plume.noise;
+        noise.enabled = true;
+        noise.quality = ParticleSystemNoiseQuality.Low;
+        noise.strength = 0.30f;
+        noise.frequency = 0.65f;
+        noise.scrollSpeed = 0.22f;
+        noise.damping = true;
+
+        var spin = plume.rotationOverLifetime;
+        spin.enabled = true;
+        spin.z = new ParticleSystem.MinMaxCurve(-0.55f, 0.55f);
         renderer.sharedMaterial = sharedMaterial;
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -295,13 +309,17 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         float deceleration = haveSpeed ? (lastSpeed - speed) / elapsed : 0f;
         float sideways = Mathf.Abs(Vector3.Dot(velocity, transform.right));
 
-        float dust = Mathf.InverseLerp(dustStartsAt, dustStartsAt + 18f, speed);
+        float dust = Mathf.Sqrt(Mathf.InverseLerp(
+            dustStartsAt, dustStartsAt + 12f, speed));
 
         float braking = Mathf.InverseLerp(
-            brakingStartsAt, brakingStartsAt + 9f, deceleration);
+            brakingStartsAt, brakingStartsAt + 7f, deceleration);
+
         float sliding = Mathf.InverseLerp(
-            sidewaysStartsAt, sidewaysStartsAt + 5f, sideways);
-        float smoke = Mathf.Max(braking, sliding) * Mathf.InverseLerp(1f, 5f, speed);
+            sidewaysStartsAt, sidewaysStartsAt + 3.5f, sideways);
+
+        float smoke = Mathf.Sqrt(Mathf.Max(braking, sliding))
+                    * Mathf.InverseLerp(0.8f, 3.5f, speed);
 
         foreach (Tire tire in tires)
         {
@@ -406,61 +424,79 @@ public sealed class TireSurfaceEffects : MonoBehaviour
 
     private void EmitPuff(Vector3 point, Vector3 normal, Vector3 velocity, bool dust)
     {
-        float spread = (float)variation.NextDouble() * 2f - 1f;
-        float scale = (float)variation.NextDouble();
-        float rotation = (float)variation.NextDouble() * 360f;
+        float speed = velocity.magnitude;
+        Vector3 forward = Vector3.ProjectOnPlane(velocity, normal);
 
-        Vector3 side = Vector3.ProjectOnPlane(transform.right, normal);
-        Vector3 drift = side * (spread * 0.32f);
+        if (forward.sqrMagnitude < 0.01f)
+            forward = Vector3.ProjectOnPlane(transform.forward, normal);
 
-        var particle = new ParticleSystem.EmitParams
+        forward.Normalize();
+
+        Vector3 side = Vector3.Cross(normal, forward).normalized;
+
+        float sideOfVehicle = Vector3.Dot(point - model.position, side);
+        Vector3 outward = sideOfVehicle >= 0f ? side : -side;
+
+        bool broadCloud = variation.NextDouble() < (dust ? 0.55 : 0.38);
+
+        float width = dust ? 0.14f : 0.09f;
+        Vector3 origin = point
+            + side * Range(-width, width)
+            + forward * Range(-0.09f, 0.09f);
+
+        float size;
+        float lifetime;
+        float lift;
+        float outwardSpeed;
+        Color tint = dust ? dustColor : smokeColor;
+
+        if (dust)
         {
-            position = point + normal * 0.025f + side * (spread * 0.025f),
-            velocity = drift + normal * (dust ? 0.35f : 0.65f)
-                       + velocity * (dust ? 0.06f : 0.025f),
-            startLifetime = (dust ? 0.55f : 0.45f) + scale * 0.38f,
-            startSize = (dust ? 0.19f : 0.12f) * (0.75f + scale * 0.6f),
-            startColor = dust ? dustColor : smokeColor,
-            rotation = rotation
-        };
+            size = broadCloud ? Range(0.32f, 0.58f) : Range(0.12f, 0.25f);
+            lifetime = broadCloud ? Range(0.85f, 1.45f) : Range(0.35f, 0.65f);
+            lift = broadCloud ? Range(0.40f, 0.95f) : Range(0.15f, 0.50f);
+            outwardSpeed = broadCloud ? Range(0.55f, 1.50f) : Range(0.20f, 0.85f);
 
-        plume.Emit(particle, 1);
+            tint.a *= broadCloud ? Range(0.40f, 0.68f) : Range(0.65f, 1f);
+        }
+        else
+        {
+            size = broadCloud ? Range(0.24f, 0.42f) : Range(0.10f, 0.20f);
+            lifetime = broadCloud ? Range(0.90f, 1.55f) : Range(0.45f, 0.85f);
+            lift = broadCloud ? Range(0.75f, 1.40f) : Range(0.35f, 0.80f);
+            outwardSpeed = Range(-0.12f, 0.60f);
+            tint.a *= broadCloud ? Range(0.48f, 0.78f) : Range(0.70f, 1f);
+        }
+
+        if (broadCloud)
+        {
+            size *= dust ? 1.35f : 1.25f;
+            outwardSpeed += dust ? Range(0.55f, 1.05f) : Range(0.20f, 0.55f);
+        }
+
+        float wake = Mathf.Min(speed * 0.07f, 2f);
+        Vector3 particleVelocity =
+            normal * lift
+            + outward * outwardSpeed
+            + forward * wake
+            + side * Range(-0.25f, 0.25f);
+
+        origin += normal * (0.025f + size * 0.18f);
+
+        plume.Emit(new ParticleSystem.EmitParams
+        {
+            position = origin,
+            velocity = particleVelocity,
+            startSize = size,
+            startLifetime = lifetime,
+            startColor = tint,
+            rotation = Range(0f, 360f)
+        }, 1);
     }
 
-    [ContextMenu("Preview Tire Smoke")]
-    private void PreviewTireSmoke()
+    private float Range(float min, float max)
     {
-        if (!Application.isPlaying) return;
-
-        if (model == null || tires.Count == 0 || plume == null)
-        {
-            string modelName = model != null ? model.name : "(none)";
-            Debug.LogWarning(
-                $"Tire FX preview: model={modelName}, wheels={tires.Count}, " +
-                $"particle system ready={plume != null}.",
-                this);
-            return;
-        }
-
-        plume.Play(false);
-
-        foreach (Tire tire in tires)
-        {
-            Vector3 point = model.TransformPoint(tire.localContact);
-            for (int i = 0; i < 12; i++)
-            {
-                float angle = i * Mathf.PI / 6f;
-                plume.Emit(new ParticleSystem.EmitParams
-                {
-                    position = point + Vector3.up * 0.08f,
-                    velocity = new Vector3(Mathf.Cos(angle), 1.2f, Mathf.Sin(angle)) * 0.5f,
-                    startColor = new Color(0.85f, 0.85f, 0.85f, 0.8f),
-                    startSize = 0.45f,
-                    startLifetime = 2f,
-                    rotation = i * 31f
-                }, 1);
-            }
-        }
+        return Mathf.Lerp(min, max, (float)variation.NextDouble());
     }
 
     private void ResetMotion()
