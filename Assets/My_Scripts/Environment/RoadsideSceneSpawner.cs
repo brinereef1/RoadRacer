@@ -405,81 +405,93 @@ public class RoadsideSceneSpawner : MonoBehaviour
             {
                 float remaining = gapEnd[side] - cursor[side];
 
-                SceneSet f = PickWeightedFitting(fillers, side, remaining);
+                SceneSet filler = PickWeightedFitting(fillers, side, remaining);
 
-                if (f == null)
+                if (filler == null)
                 {
                     cursor[side] = gapEnd[side];
                     continue;
                 }
 
-                float z = cursor[side] + f.footprintZ * 0.5f;
+                float z = cursor[side] + filler.footprintZ * 0.5f;
 
-                if (z > endZ) { cursor[side] = endZ; break; }
+                if (z > endZ)
+                {
+                    cursor[side] = endZ;
+                    break;
+                }
 
                 if (roadSpawner != null &&
-                    roadSpawner.OverlapsBridge(z - f.footprintZ * 0.5f - bridgeMargin,
-                                               z + f.footprintZ * 0.5f + bridgeMargin,
+                    roadSpawner.OverlapsBridge(z - filler.footprintZ * 0.5f - bridgeMargin,
+                                               z + filler.footprintZ * 0.5f + bridgeMargin,
                                                out float bridgeEnd))
                 {
                     cursor[side] = Mathf.Max(cursor[side] + 1f, bridgeEnd + bridgeMargin);
                     continue;
                 }
 
-                if (!TryPlaceFiller(f, side, z, endZ))
+                if (!TryPlaceFiller(filler, side, z, endZ))
                 {
-                    cursor[side] += Mathf.Max(2f, f.footprintZ * 0.5f);
+                    cursor[side] += Mathf.Max(2f, filler.footprintZ * 0.5f);
                     continue;
                 }
 
                 float density = Mathf.Max(0.1f, fillerDensity);
-                float minG = Mathf.Min(f.gapAfter.x, f.gapAfter.y) / density;
-                float maxG = Mathf.Max(f.gapAfter.x, f.gapAfter.y) / density;
+                float minGap = Mathf.Min(filler.gapAfter.x, filler.gapAfter.y) / density;
+                float maxGap = Mathf.Max(filler.gapAfter.x, filler.gapAfter.y) / density;
                 float floorGap = minimumFillerGap;
 
-                if (f.isTree)
+                if (filler.isTree)
                 {
-                    float td = Mathf.Max(0.1f, treeDensity);
-                    minG /= td;
-                    maxG /= td;
+                    float treeDensityScale = Mathf.Max(0.1f, treeDensity);
+                    minGap /= treeDensityScale;
+                    maxGap /= treeDensityScale;
                     floorGap = minimumTreeGap;
 
                     if (Random.value < treeClusterChance)
                     {
-                        minG *= 0.3f;
-                        maxG *= 0.5f;
+                        minGap *= 0.3f;
+                        maxGap *= 0.5f;
                     }
                 }
 
-                minG = Mathf.Max(floorGap, minG);
-                maxG = Mathf.Max(minG, maxG);
+                minGap = Mathf.Max(floorGap, minGap);
+                maxGap = Mathf.Max(minGap, maxGap);
 
-                cursor[side] += f.footprintZ + Random.Range(minG, maxG);
+                cursor[side] += filler.footprintZ + Random.Range(minGap, maxGap);
             }
             else
             {
                 int index = PickIndex(landmarks, side);
-                if (index < 0) { cursor[side] += 20f; continue; }
+                if (index < 0)
+                {
+                    cursor[side] += 20f;
+                    continue;
+                }
 
-                SceneSet s = landmarks[index];
+                SceneSet landmark = landmarks[index];
 
-                FlatResult res = FindFlatSpot(s, side, cursor[side], out float x, out float z);
+                FlatResult flatSpot = FindFlatSpot(landmark, side, cursor[side], out float x, out float z);
 
-                if (res == FlatResult.NotReady)
+                if (flatSpot == FlatResult.NotReady)
                 {
                     cursor[side] += searchStep;
                     continue;
                 }
 
-                if (res == FlatResult.None)
+                if (flatSpot == FlatResult.None)
                 {
                     gapEnd[side] = cursor[side] + searchAhead;
                     continue;
                 }
 
-                if (z + s.footprintZ * 0.5f > endZ) { cursor[side] = endZ; break; }
+                if (z + landmark.footprintZ * 0.5f > endZ)
+                {
+                    cursor[side] = endZ;
+                    break;
+                }
 
-                if (!SpawnLandmark(s, side, x, z))
+                if (!SpawnLandmark(landmark, side, x, z))
                 {
                     cursor[side] += 20f;
                     continue;
@@ -488,8 +500,8 @@ public class RoadsideSceneSpawner : MonoBehaviour
                 recent[side].Add(index);
                 if (recent[side].Count > 16) recent[side].RemoveAt(0);
 
-                cursor[side] = z + s.footprintZ * 0.5f;
-                gapEnd[side] = cursor[side] + Random.Range(s.gapAfter.x, s.gapAfter.y);
+                cursor[side] = z + landmark.footprintZ * 0.5f;
+                gapEnd[side] = cursor[side] + Random.Range(landmark.gapAfter.x, landmark.gapAfter.y);
             }
         }
         return true;

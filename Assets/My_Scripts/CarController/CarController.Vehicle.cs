@@ -1,10 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
-using Sirenix.OdinInspector;
 using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 public partial class CarController
 {
@@ -20,10 +14,13 @@ public partial class CarController
     {
         if (string.IsNullOrEmpty(value)) return string.Empty;
 
-        System.Text.StringBuilder sb = new System.Text.StringBuilder(value.Length);
-        for (int i = 0; i < value.Length; i++)
-            if (char.IsLetterOrDigit(value[i])) sb.Append(char.ToLowerInvariant(value[i]));
-        return sb.ToString();
+        var normalized = new System.Text.StringBuilder(value.Length);
+        foreach (char character in value)
+        {
+            if (char.IsLetterOrDigit(character))
+                normalized.Append(char.ToLowerInvariant(character));
+        }
+        return normalized.ToString();
     }
 
     private static string PathUnder(Transform root, Transform t)

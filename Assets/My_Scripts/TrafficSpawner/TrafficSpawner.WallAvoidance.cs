@@ -235,9 +235,13 @@ public partial class TrafficSpawner
         trial.Clear();
         for (int i = 0; i < threats.Count; i++)
         {
-            WallThreat t = threats[i];
-            if (i == k) { t.ttc = newTtc; t.mask = newMask; }
-            trial.Add(t);
+            WallThreat threat = threats[i];
+            if (i == k)
+            {
+                threat.ttc = newTtc;
+                threat.mask = newMask;
+            }
+            trial.Add(threat);
         }
         trial.Sort(ThreatOrder);
         return FindWall(trial, band, maxStart, out _, out _);

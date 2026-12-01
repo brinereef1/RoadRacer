@@ -76963,6 +76963,19 @@ MonoBehaviour:
   - {fileID: 1417914128536625473, guid: a7292ce1cc9ae9842b553a30e0be2710, type: 3}
   frequentVehicleName: AUTO
   frequentVehicleWeight: 20
+  autoReplacementPrefabs:
+  - {fileID: 2123795001884723010, guid: 98771bd524e597f47b9a2ef32eb19e0a, type: 3}
+  - {fileID: 6551241611509831372, guid: cf84a19cf2ddbaa41b73c1b48bb382a1, type: 3}
+  - {fileID: 1273438885010524788, guid: b20aba9a43404a34eb32da342f6097fb, type: 3}
+  - {fileID: 8854443507795785565, guid: e453572c7208eee42b99a0554b9da2b9, type: 3}
+  - {fileID: 7670203140671955239, guid: 3868824368c280843a107cba1cb8c682, type: 3}
+  - {fileID: 8683782931788469151, guid: dd6633ddc7065ec4ea30cb61d16673e7, type: 3}
+  - {fileID: 3795221750466471975, guid: 4977e41dded21d84bb68b1c45d20a9b9, type: 3}
+  - {fileID: 7606753658654022527, guid: 3ff4c05a01e2c9a48808c831aa367320, type: 3}
+  - {fileID: 2747085529780484441, guid: 42424dfae3171654cad856b211d78d36, type: 3}
+  - {fileID: 8001443524562574127, guid: d061eeefc953eee4c8330e26d362a16b, type: 3}
+  - {fileID: 7875943111779923674, guid: e641cb41c8f0f10448b242fce7a7425f, type: 3}
+  - {fileID: 4600682494735334631, guid: e651337b7892350489dc7696f8454c74, type: 3}
   target: {fileID: 863190151}
   spawnY: 0.08
   facingYaw: 0

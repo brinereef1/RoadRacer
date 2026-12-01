@@ -115,7 +115,11 @@ public class UpgradeEffects : MonoBehaviour
         {
             if (renderers[i] is ParticleSystemRenderer || renderers[i] is LineRenderer) continue;
 
-            if (first) { bounds = renderers[i].bounds; first = false; }
+            if (first)
+            {
+                bounds = renderers[i].bounds;
+                first = false;
+            }
             else bounds.Encapsulate(renderers[i].bounds);
         }
         return bounds;

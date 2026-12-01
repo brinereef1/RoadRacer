@@ -22,7 +22,7 @@ public partial class TrafficSpawner
                 float kmph = Random.Range(oncomingSpeedKmph.x, oncomingSpeedKmph.y);
                 SpawnCar(PickPrefabIndex(), lane, nextOncomingZ, kmph * KmphToUnits, Archetype.Normal, -1);
             }
-            nextOncomingZ += Random.Range(oncomingSpawnGapZ.x, oncomingSpawnGapZ.y) / density;
+            nextOncomingZ += RollSpawnGap(oncomingSpawnGapZ, density);
         }
     }
 
@@ -38,7 +38,7 @@ public partial class TrafficSpawner
         {
             if (Random.value < formationChance && TrySpawnFormation(nextSpawnZ))
             {
-                nextSpawnZ += Random.Range(formationRecovery.x, formationRecovery.y) / density;
+                nextSpawnZ += RollSpawnGap(formationRecovery, density);
                 continue;
             }
 
@@ -47,8 +47,15 @@ public partial class TrafficSpawner
                 Archetype type = RollArchetype();
                 SpawnCar(PickPrefabIndex(), lane, nextSpawnZ, RollSpeed(type), type);
             }
-            nextSpawnZ += Random.Range(spawnGapZ.x, spawnGapZ.y) / density;
+            nextSpawnZ += RollSpawnGap(spawnGapZ, density);
         }
+    }
+
+    private static float RollSpawnGap(Vector2 range, float density)
+    {
+        float gap = Random.Range(range.x, range.y) / density;
+        // A zero or negative gap would leave the fill loop stuck behind its target.
+        return gap > 0f ? gap : 1f;
     }
 
     private bool TrySpawnFormation(float z)
@@ -58,32 +65,32 @@ public partial class TrafficSpawner
         int sameLanes = laneCount - firstLane;
         if (sameLanes < 3) return false;
 
-        int open = Mathf.Clamp(Random.Range(formationOpenLanes.x, formationOpenLanes.y + 1), 1, sameLanes - 1);
-        int openStart = Random.Range(firstLane, laneCount - open + 1);
+        int openLaneCount = Mathf.Clamp(Random.Range(formationOpenLanes.x, formationOpenLanes.y + 1), 1, sameLanes - 1);
+        int openStart = Random.Range(firstLane, laneCount - openLaneCount + 1);
         float baseKmph = Random.Range(trafficSpeedKmph.x, trafficSpeedKmph.y);
         int spawned = 0;
 
         for (int lane = firstLane; lane < laneCount; lane++)
         {
-            if (lane >= openStart && lane < openStart + open) continue;
+            if (lane >= openStart && lane < openStart + openLaneCount) continue;
 
-            float zz = z + Random.Range(0f, formationStagger);
-            if (!IsSpawnClear(carController.GetLaneCenterX(lane), zz)) continue;
+            float spawnZ = z + Random.Range(0f, formationStagger);
+            if (!IsSpawnClear(carController.GetLaneCenterX(lane), spawnZ)) continue;
 
             float speed = baseKmph * Random.Range(0.95f, 1.05f) * KmphToUnits;
-            ActiveCar c = SpawnCar(PickPrefabIndex(), lane, zz, speed, Archetype.Normal);
-            if (c == null) continue;
+            ActiveCar trafficCar = SpawnCar(PickPrefabIndex(), lane, spawnZ, speed, Archetype.Normal);
+            if (trafficCar == null) continue;
 
-            c.aggressive = false;
-            c.changesLeft = 0;
+            trafficCar.aggressive = false;
+            trafficCar.changesLeft = 0;
             spawned++;
 
-            bool besideGap = lane == openStart - 1 || lane == openStart + open;
-            if (laneChangesActive && open >= 2 && besideGap && Random.value < gapCloserChance)
+            bool besideGap = lane == openStart - 1 || lane == openStart + openLaneCount;
+            if (laneChangesActive && openLaneCount >= 2 && besideGap && Random.value < gapCloserChance)
             {
-                c.changesLeft = 1;
-                c.nextChangeTimer = Random.Range(0.5f, 1.5f);
-                c.preferLane = lane < openStart ? lane + 1 : lane - 1;
+                trafficCar.changesLeft = 1;
+                trafficCar.nextChangeTimer = Random.Range(0.5f, 1.5f);
+                trafficCar.preferLane = lane < openStart ? lane + 1 : lane - 1;
             }
         }
         return spawned >= 2;
@@ -141,7 +148,7 @@ public partial class TrafficSpawner
 
     private ActiveCar SpawnCar(int prefabIndex, int lane, float z, float speedUnits, Archetype type, int dir = 1)
     {
-        GameObject prefab = trafficPrefabs[prefabIndex];
+        GameObject prefab = prefabIndex == autoPrefabIndex ? selectedAutoPrefab : trafficPrefabs[prefabIndex];
         if (prefab == null) return null;
 
         Queue<GameObject> pool = GetPool(prefabIndex);
@@ -203,7 +210,7 @@ public partial class TrafficSpawner
         prefabWeightTotal = 0f;
         weightedForName = frequentVehicleName;
         weightedForValue = frequentVehicleWeight;
-        float frequentTotal = 0f;
+        bool foundFrequentVehicle = false;
 
         for (int i = 0; i < trafficPrefabs.Length; i++)
         {
@@ -211,20 +218,14 @@ public partial class TrafficSpawner
             prefabWeights[i] = frequent ? Mathf.Max(1f, frequentVehicleWeight) : 1f;
             prefabWeightTotal += prefabWeights[i];
 
-            if (frequent)
-            {
-                frequentTotal += prefabWeights[i];
-            }
+            if (frequent) foundFrequentVehicle = true;
         }
 
-        if (frequentTotal <= 0f)
+        if (!foundFrequentVehicle && !string.IsNullOrWhiteSpace(frequentVehicleName))
         {
-            if (!string.IsNullOrWhiteSpace(frequentVehicleName))
-                Debug.LogWarning($"TrafficSpawner: no traffic prefab is named '{frequentVehicleName}', so no vehicle is spawned more often. " +
-                                 "Check the prefab names in Traffic Prefabs.", this);
-            return;
+            Debug.LogWarning($"TrafficSpawner: no traffic prefab is named '{frequentVehicleName}', so no vehicle is spawned more often. " +
+                             "Check the prefab names in Traffic Prefabs.", this);
         }
-
     }
 
     private int PickPrefabIndex()
@@ -233,15 +234,14 @@ public partial class TrafficSpawner
             weightedForName != frequentVehicleName || !Mathf.Approximately(weightedForValue, frequentVehicleWeight))
             RebuildPrefabWeights();
 
-        int picked = prefabWeights.Length - 1;
         float roll = Random.value * prefabWeightTotal;
         for (int i = 0; i < prefabWeights.Length; i++)
         {
             roll -= prefabWeights[i];
-            if (roll <= 0f) { picked = i; break; }
+            if (roll <= 0f) return i;
         }
 
-        return picked;
+        return prefabWeights.Length - 1;
     }
 
     private Queue<GameObject> GetPool(int prefabIndex)

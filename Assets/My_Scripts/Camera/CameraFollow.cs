@@ -630,7 +630,12 @@ public class CameraFollow : MonoBehaviour
 
             case CamView.Follow:
             default:
-                if (target == null) { pos = staticPosition; rot = staticRotation; break; }
+                if (target == null)
+                {
+                    pos = staticPosition;
+                    rot = staticRotation;
+                    break;
+                }
 
                 Vector3 offset = followOffset;
                 if (dynamicDistance && car != null)

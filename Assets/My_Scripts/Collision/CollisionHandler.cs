@@ -36,7 +36,6 @@ public class CollisionHandler : MonoBehaviour
     [SerializeField] private float sideImpactCooldown = 0.5f;
 
     [Header("Rear Hit (Game Over)")]
-    [SerializeField] private float playerStopDecelKmph = 200f;
     [SerializeField] private float trafficStopDecel = 30f;
 
     [Header("Camera Cinematic")]
@@ -356,7 +355,12 @@ public class CollisionHandler : MonoBehaviour
 
         float a = (min - start) / delta;
         float b = (max - start) / delta;
-        if (a > b) { float swap = a; a = b; b = swap; }
+        if (a > b)
+        {
+            float swap = a;
+            a = b;
+            b = swap;
+        }
 
         tMin = Mathf.Max(tMin, a);
         tMax = Mathf.Min(tMax, b);

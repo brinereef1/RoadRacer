@@ -91,11 +91,6 @@ public partial class CarController : MonoBehaviour
 
     [TabGroup("Car", "Engine")]
     [MinValue(0)]
-    [SuffixLabel("rpm")]
-    [SerializeField] private float shiftDownRpm = 3000f;
-
-    [TabGroup("Car", "Engine")]
-    [MinValue(0)]
     [SuffixLabel("km/h/s")]
     [SerializeField] private float maxAccelerationKmph = 28f;
 
@@ -675,6 +670,7 @@ public partial class CarController : MonoBehaviour
     public bool IsThrottling => !crashed && (Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey) || MobileInput.Throttle);
 
     public bool IsBrakePressed => !crashed && IsBraking();
+    public float WheelSteerAmount => Mathf.InverseLerp(0f, maxWheelSteerAngle, Mathf.Abs(currentWheelSteer));
 
     public float MinBrakeSpeedKmph => minBrakeSpeedKmph;
 

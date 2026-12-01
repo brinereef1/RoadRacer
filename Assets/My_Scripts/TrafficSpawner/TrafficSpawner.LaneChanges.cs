@@ -317,14 +317,18 @@ public partial class TrafficSpawner
 
     private int NearestLane(float x)
     {
-        int best = 0;
-        float bestD = float.MaxValue;
-        for (int i = 0; i < carController.LaneCount; i++)
+        int nearestLane = 0;
+        float shortestDistance = float.MaxValue;
+        for (int lane = 0; lane < carController.LaneCount; lane++)
         {
-            float d = Mathf.Abs(carController.GetLaneCenterX(i) - x);
-            if (d < bestD) { bestD = d; best = i; }
+            float distance = Mathf.Abs(carController.GetLaneCenterX(lane) - x);
+            if (distance < shortestDistance)
+            {
+                shortestDistance = distance;
+                nearestLane = lane;
+            }
         }
-        return best;
+        return nearestLane;
     }
 
     private bool PlayerIsApproaching(ActiveCar c)

@@ -30,6 +30,8 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private bool pauseAudio = true;
 
     private bool isPaused;
+    private float previousTimeScale;
+    private bool audioWasPaused;
     private bool leaving;
 
     public bool IsPaused => isPaused;
@@ -41,8 +43,6 @@ public class PauseMenuUI : MonoBehaviour
 
         if (panel == null)
             Debug.LogWarning("PauseMenuUI: no panel assigned, the game will freeze with nothing shown.", this);
-        else if (transform.IsChildOf(panel.transform))
-            Debug.LogWarning("PauseMenuUI: this script is on the pause panel (or inside it). Move it to an object outside the panel, otherwise it cannot read the pause key while the panel is hidden.", this);
 
         if (pauseButton != null) pauseButton.onClick.AddListener(Pause);
         if (continueButton != null) continueButton.onClick.AddListener(Continue);
@@ -81,6 +81,8 @@ public class PauseMenuUI : MonoBehaviour
         if (car != null && car.IsCrashed) return;
 
         isPaused = true;
+        previousTimeScale = Time.timeScale;
+        audioWasPaused = AudioListener.pause;
         Time.timeScale = 0f;
         if (pauseAudio) AudioListener.pause = true;
 
@@ -103,9 +105,10 @@ public class PauseMenuUI : MonoBehaviour
 
     private void ReleasePause()
     {
+        if (!isPaused) return;
         isPaused = false;
-        Time.timeScale = 1f;
-        AudioListener.pause = false;
+        Time.timeScale = previousTimeScale;
+        if (pauseAudio) AudioListener.pause = audioWasPaused;
     }
 
     private void HidePanel()

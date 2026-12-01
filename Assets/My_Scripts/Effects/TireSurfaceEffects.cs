@@ -5,19 +5,19 @@ using UnityEngine.Rendering;
 [DisallowMultipleComponent]
 public sealed class TireSurfaceEffects : MonoBehaviour
 {
+    private enum RoadFinish { UseSurfaceLayers, SandyShoulders, CityAsphalt }
+
     [Header("Surfaces")]
-    [Tooltip("Include driveable ground and road colliders. Exclude vehicle colliders.")]
+    private RoadFinish roadFinish;
+    [Min(0.1f)] [SerializeField] private float shoulderBlendWidth = 2.5f;
     [SerializeField] private LayerMask groundLayers = Physics.DefaultRaycastLayers;
 
-    [Tooltip("Ground collider layers that produce dust.")]
     [SerializeField] private LayerMask dirtLayers;
 
     [Header("Wheel Binding")]
-    [Tooltip("Rear or additional wheel names to find under the selected tire group.")]
     [SerializeField] private string[] additionalWheelNames = new string[0];
 
     [Header("Traffic Prefabs")]
-    [Tooltip("Enable for traffic prefabs. CarController binds the player's selected model.")]
     [SerializeField] private bool bindOwnModel;
 
     [SerializeField] private string tireGroupName = "TIREPARTS";
@@ -31,29 +31,28 @@ public sealed class TireSurfaceEffects : MonoBehaviour
     [SerializeField] private Color smokeColor =
         new Color(0.77f, 0.79f, 0.81f, 0.30f);
 
-    [Tooltip("Time-based emission per tire at full dust intensity.")]
     [Min(0f)] [SerializeField] private float dustRate = 22f;
 
-    [Tooltip("Time-based emission per tire at full skid intensity.")]
     [Min(0f)] [SerializeField] private float smokeRate = 18f;
 
-    [Tooltip("Distance between dust particles at full intensity, in metres.")]
     [Min(0.05f)] [SerializeField] private float dustSpacing = 0.32f;
 
-    [Tooltip("Distance between smoke particles at full intensity, in metres.")]
     [Min(0.05f)] [SerializeField] private float smokeSpacing = 0.24f;
 
     [Header("Driving Response")]
-    [Tooltip("Speed in metres per second at which dust begins.")]
     [Min(0f)] [SerializeField] private float dustStartsAt = 2f;
 
-    [Tooltip("Deceleration in metres per second squared at which smoke begins.")]
     [Min(0f)] [SerializeField] private float brakingStartsAt = 7f;
 
-    [Tooltip("Sideways speed in metres per second at which smoke begins.")]
     [Min(0f)] [SerializeField] private float sidewaysStartsAt = 2f;
 
     [Min(0.01f)] [SerializeField] private float sampleInterval = 0.05f;
+
+    [Header("Player Tire Trails")]
+    [SerializeField] private bool showTireTrails = true;
+    [SerializeField] private Color trailColor = new Color(0.08f, 0.075f, 0.07f, 0.78f);
+    [Min(0.05f)] [SerializeField] private float trailWidth = 0.26f;
+    [Min(0.1f)] [SerializeField] private float trailLifetime = 1.4f;
 
     private sealed class Tire
     {
@@ -62,6 +61,7 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         public float remainder;
         public bool hasEmissionPoint;
         public bool wasOnDirt;
+        public Vector3? lastMark;
 
         public void BreakTrail()
         {
@@ -75,6 +75,7 @@ public sealed class TireSurfaceEffects : MonoBehaviour
     private Transform model;
     private RoadSpawner road;
     private ParticleSystem plume;
+    private ParticleSystem marks;
 
     private Vector3 lastPosition;
     private float lastSpeed;
@@ -86,11 +87,42 @@ public sealed class TireSurfaceEffects : MonoBehaviour
     private static Material sharedMaterial;
     private static int materialUsers;
 
+    private CarController playerCar;
+
     [System.Obsolete]
     private void Awake()
     {
+        ApplySceneFinish();
         road = FindAnyObjectByType<RoadSpawner>();
         variation = new System.Random(GetEntityId());
+        playerCar = GetComponent<CarController>();
+    }
+
+    private void ApplySceneFinish()
+    {
+        switch (gameObject.scene.name)
+        {
+            case "DesertTheme":
+                roadFinish = RoadFinish.SandyShoulders;
+                dustColor = new Color(0.72f, 0.56f, 0.39f, 0.53f);
+                dustRate = 26f;
+                dustSpacing = 0.35f;
+                smokeColor = new Color(0.48f, 0.47f, 0.45f, 0.27f);
+                smokeRate = 15f;
+                smokeSpacing = 0.5f;
+                break;
+            case "CityTheme":
+                roadFinish = RoadFinish.CityAsphalt;
+                smokeColor = new Color(0.53f, 0.55f, 0.56f, 0.28f);
+                smokeRate = 12f;
+                smokeSpacing = 0.65f;
+                break;
+            default:
+                return;
+        }
+
+        brakingStartsAt = 3.5f;
+        sidewaysStartsAt = 1.8f;
     }
 
     private void OnEnable()
@@ -119,6 +151,7 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         Transform frontRight)
     {
         if (plume != null) plume.Clear(false);
+        if (marks != null) marks.Clear(false);
 
         tires.Clear();
         model = vehicle;
@@ -151,6 +184,8 @@ public sealed class TireSurfaceEffects : MonoBehaviour
 
         if (plume != null)
         {
+            if (playerCar != null && marks == null)
+                CreateTireMarks();
             var main = plume.main;
             main.maxParticles = Mathf.Clamp(tires.Count * 100, 100, 500);
         }
@@ -287,6 +322,75 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         plume.Play(false);
     }
 
+    private void CreateTireMarks()
+    {
+        var child = new GameObject("Player Tire Trails");
+        child.layer = gameObject.layer;
+        child.transform.SetParent(transform, false);
+        marks = child.AddComponent<ParticleSystem>();
+        marks.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = marks.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startSize3D = true;
+        main.startRotation3D = true;
+        main.maxParticles = 8192;
+        var emission = marks.emission;
+        emission.enabled = false;
+        var shape = marks.shape;
+        shape.enabled = false;
+        var color = marks.colorOverLifetime;
+        var fade = new Gradient();
+        fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.55f), new GradientAlphaKey(0f, 1f) });
+        color.color = fade;
+        color.enabled = true;
+        var renderer = marks.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = sharedMaterial;
+        renderer.alignment = ParticleSystemRenderSpace.World;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        marks.Play(false);
+    }
+
+    private void LayTireMark(Tire tire, Vector3 point, Vector3 normal, bool changingLane, float opacity)
+    {
+        point += normal * 0.025f;
+        Vector3 previous = tire.lastMark ?? point;
+        tire.lastMark = point;
+        Vector3 travel = Vector3.ProjectOnPlane(point - previous, normal);
+        float length = travel.magnitude;
+        if (length < 0.01f) return;
+
+        // Overlap the soft ends of successive ground-aligned stamps.
+        Color color = trailColor;
+        color.a *= opacity;
+        var stamp = new ParticleSystem.EmitParams
+        {
+            position = (previous + point) * 0.5f,
+            rotation3D = Quaternion.LookRotation(normal, travel).eulerAngles,
+            startSize3D = new Vector3(trailWidth, length * 1.8f + trailWidth, 1f),
+            velocity = Vector3.zero,
+            startColor = color,
+            startLifetime = trailLifetime
+        };
+        if (changingLane)
+        {
+            // Round, overlapping footprints follow the tire even as its lateral direction changes.
+            float width = Mathf.Max(0.05f, trailWidth);
+            int count = Mathf.Max(1, Mathf.CeilToInt(length / (width * 0.25f)));
+            stamp.rotation3D = Quaternion.FromToRotation(Vector3.forward, normal).eulerAngles;
+            stamp.startSize3D = new Vector3(width, width, 1f);
+            for (int i = 0; i < count; i++)
+            {
+                stamp.position = Vector3.Lerp(previous, point, (i + 0.5f) / count);
+                marks.Emit(stamp, 1);
+            }
+            return;
+        }
+
+        marks.Emit(stamp, 1);
+    }
+
     private void LateUpdate()
     {
         if (plume == null || model == null || tires.Count == 0) return;
@@ -321,9 +425,23 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         float smoke = Mathf.Sqrt(Mathf.Max(braking, sliding))
                     * Mathf.InverseLerp(0.8f, 3.5f, speed);
 
+        bool brakingPressed = playerCar != null && playerCar.IsBrakePressed;
+        if (brakingPressed)
+        {
+            float brakeWisp = 0.65f * Mathf.InverseLerp(10f, 25f, speed);
+            smoke = Mathf.Max(smoke, brakeWisp);
+        }
+
+        float steerAmount = playerCar != null ? playerCar.WheelSteerAmount : 0f;
+        float trailOpacity = brakingPressed ? Mathf.Lerp(0.5f, 1f, steerAmount) : steerAmount;
+        bool marking = showTireTrails && marks != null && playerCar.isActiveAndEnabled &&
+            !playerCar.IsCrashed && speed > 0.1f &&
+            trailOpacity > 0f;
+
         foreach (Tire tire in tires)
         {
-            if (dust <= 0f && smoke <= 0f)
+            if (!marking) tire.lastMark = null;
+            if (!marking && dust <= 0f && smoke <= 0f)
             {
                 tire.BreakTrail();
                 continue;
@@ -331,14 +449,38 @@ public sealed class TireSurfaceEffects : MonoBehaviour
 
             Vector3 contact = model.TransformPoint(tire.localContact);
 
-            if (!TryGetSurface(contact, smoke > 0f,
+            float shoulderDust = 0f;
+            if (roadFinish == RoadFinish.SandyShoulders && road != null)
+            {
+                float distanceToEdge = road.DrivableRoadWidth * 0.5f - Mathf.Abs(contact.x - road.RoadCenterX);
+                shoulderDust = Mathf.SmoothStep(0f, 1f, 1f - distanceToEdge / Mathf.Max(0.1f, shoulderBlendWidth));
+                if (shoulderDust > 0f && (road.OverlapsBridge(contact.z, contact.z, out _) ||
+                    road.OverlapsTunnel(contact.z, contact.z, out _)))
+                    shoulderDust = 0f;
+            }
+
+            if (!TryGetSurface(contact, marking || smoke > 0f || shoulderDust > 0f,
                     out Vector3 point, out Vector3 normal, out bool onDirt))
             {
+                tire.lastMark = null;
                 tire.BreakTrail();
                 continue;
             }
 
-            float intensity = onDirt ? dust : smoke;
+            if (marking) LayTireMark(tire, point, normal, sideways > 0.25f || steerAmount > 0f, trailOpacity);
+
+            float dustIntensity = dust;
+            if (road != null && roadFinish == RoadFinish.SandyShoulders)
+            {
+                onDirt = shoulderDust > 0f;
+                dustIntensity *= shoulderDust;
+            }
+            else if (road != null && roadFinish == RoadFinish.CityAsphalt &&
+                     Mathf.Abs(point.x - road.RoadCenterX) <= road.DrivableRoadWidth * 0.5f)
+            {
+                onDirt = false;
+            }
+            float intensity = onDirt ? dustIntensity : smoke;
             float rate = onDirt ? dustRate : smokeRate;
 
             if (intensity <= 0f || rate <= 0f)
@@ -475,6 +617,15 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         }
 
         float wake = Mathf.Min(speed * 0.07f, 2f);
+        if (dust && roadFinish == RoadFinish.SandyShoulders)
+        {
+            lifetime *= 1.65f;
+            lift *= 0.55f;
+        }
+        else if (!dust && roadFinish == RoadFinish.CityAsphalt)
+        {
+            lifetime *= 0.55f;
+        }
         Vector3 particleVelocity =
             normal * lift
             + outward * outwardSpeed
@@ -507,16 +658,21 @@ public sealed class TireSurfaceEffects : MonoBehaviour
         haveSpeed = false;
 
         foreach (Tire tire in tires)
+        {
+            tire.lastMark = null;
             tire.BreakTrail();
+        }
     }
 
     private void OnDisable()
     {
+        if (marks != null) marks.Clear(false);
         if (plume != null) plume.Clear(false);
     }
 
     private void OnDestroy()
     {
+        if (marks != null) Destroy(marks.gameObject);
         if (plume != null) Destroy(plume.gameObject);
         if (!ownsMaterialReference) return;
 

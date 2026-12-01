@@ -270,7 +270,7 @@ public class AudioManager : MonoBehaviour
         if (!autoHookButtons) return;
 
         hookedButtons.RemoveWhere(b => b == null);
-        foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include))
         {
             if (b.GetComponent<NoUiClick>() != null) continue;
             if (hookedButtons.Add(b)) b.onClick.AddListener(PlayUiClick);

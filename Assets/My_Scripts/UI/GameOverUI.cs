@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -45,10 +46,10 @@ public class GameOverUI : MonoBehaviour
     [SerializeField] private GameObject[] hideOnGameOver;
 
     private bool shown;
+    private readonly List<GameObject> hiddenDuringCrash = new List<GameObject>();
 
     public bool IsShown => shown;
     private bool leaving;
-    private int bankedPoints;
 
     private bool CanResume => collisionHandler != null;
 
@@ -89,8 +90,15 @@ public class GameOverUI : MonoBehaviour
 
         if (resumeButton != null) resumeButton.gameObject.SetActive(CanResume);
 
-        for (int i = 0; i < hideOnGameOver.Length; i++)
-            if (hideOnGameOver[i] != null) hideOnGameOver[i].SetActive(false);
+        if (hideOnGameOver != null)
+        {
+            foreach (GameObject item in hideOnGameOver)
+            {
+                if (item == null || !item.activeSelf) continue;
+                hiddenDuringCrash.Add(item);
+                item.SetActive(false);
+            }
+        }
 
         StartCoroutine(FadeIn());
     }
@@ -109,17 +117,6 @@ public class GameOverUI : MonoBehaviour
     private static void SetText(TMP_Text text, string format, int value)
     {
         if (text != null) text.text = string.Format(format, value);
-    }
-
-    private void SaveCoins()
-    {
-        if (score == null) return;
-
-        int gained = score.Score - bankedPoints;
-        if (gained <= 0) return;
-
-        CoinWallet.Add(gained);
-        bankedPoints = score.Score;
     }
 
     private void RefreshWallet()
@@ -159,8 +156,9 @@ public class GameOverUI : MonoBehaviour
         panel.interactable = false;
         panel.blocksRaycasts = false;
 
-        for (int i = 0; i < hideOnGameOver.Length; i++)
-            if (hideOnGameOver[i] != null) hideOnGameOver[i].SetActive(true);
+        foreach (GameObject item in hiddenDuringCrash)
+            if (item != null) item.SetActive(true);
+        hiddenDuringCrash.Clear();
 
         gameObject.SetActive(false);
 

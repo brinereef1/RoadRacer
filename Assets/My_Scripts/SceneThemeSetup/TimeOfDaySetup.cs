@@ -47,12 +47,13 @@ public class TimeOfDaySetup : MonoBehaviour
     {
         if (RenderSettings.sun != null) return RenderSettings.sun;
 
-        Light best = null;
-        foreach (Light l in FindObjectsByType<Light>())
+        Light brightest = null;
+        foreach (Light light in FindObjectsByType<Light>())
         {
-            if (l.type != LightType.Directional) continue;
-            if (best == null || l.intensity > best.intensity) best = l;
+            if (light.type != LightType.Directional) continue;
+            if (brightest == null || light.intensity > brightest.intensity)
+                brightest = light;
         }
-        return best;
+        return brightest;
     }
 }

@@ -425,7 +425,12 @@ public class ScoreManager : MonoBehaviour
             float inv = 1f / deltaX;
             float t1 = (minX - startX) * inv;
             float t2 = (maxX - startX) * inv;
-            if (t1 > t2) { float swap = t1; t1 = t2; t2 = swap; }
+            if (t1 > t2)
+            {
+                float swap = t1;
+                t1 = t2;
+                t2 = swap;
+            }
             tMin = Mathf.Max(tMin, t1);
             tMax = Mathf.Min(tMax, t2);
             if (tMin > tMax) return false;
@@ -440,7 +445,12 @@ public class ScoreManager : MonoBehaviour
             float inv = 1f / deltaZ;
             float t1 = (minZ - startZ) * inv;
             float t2 = (maxZ - startZ) * inv;
-            if (t1 > t2) { float swap = t1; t1 = t2; t2 = swap; }
+            if (t1 > t2)
+            {
+                float swap = t1;
+                t1 = t2;
+                t2 = swap;
+            }
             tMin = Mathf.Max(tMin, t1);
             tMax = Mathf.Min(tMax, t2);
             if (tMin > tMax) return false;

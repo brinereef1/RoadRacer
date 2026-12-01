@@ -20,6 +20,10 @@ public partial class TrafficSpawner : MonoBehaviour
     [Header("Vehicle Frequency")]
     [SerializeField] private string frequentVehicleName = "AUTO";
     [Min(1f)] [SerializeField] private float frequentVehicleWeight = 4f;
+    [Tooltip("Traffic prefabs named exactly like the menu vehicles. The selected vehicle replaces the AUTO traffic entry.")]
+    [SerializeField] private GameObject[] autoReplacementPrefabs;
+    private GameObject selectedAutoPrefab;
+    private int autoPrefabIndex = -1;
     [SerializeField] private Transform target;
     [SerializeField] private float spawnY = 0f;
     [SerializeField] private float facingYaw = 0f;
@@ -270,6 +274,19 @@ public partial class TrafficSpawner : MonoBehaviour
             return;
         }
 
+        if (autoReplacementPrefabs != null)
+        {
+            string selectedName = MainMenuUIManager.SelectedVehicleName;
+            foreach (GameObject candidate in autoReplacementPrefabs)
+            {
+                if (candidate == null || candidate.name != selectedName) continue;
+                selectedAutoPrefab = candidate;
+                autoPrefabIndex = System.Array.FindIndex(trafficPrefabs, prefab =>
+                    prefab != null && string.Equals(prefab.name.Trim(), "AUTO", System.StringComparison.OrdinalIgnoreCase));
+                break;
+            }
+        }
+
         container = new GameObject("TrafficCars").transform;
         container.SetParent(transform, false);
 
@@ -434,29 +451,37 @@ public partial class TrafficSpawner : MonoBehaviour
 
     private ActiveCar FindLeader(ActiveCar c, out float gap)
     {
-        ActiveCar best = null;
+        ActiveCar leader = null;
         gap = float.MaxValue;
         float overlap = Overlap;
 
         for (int i = 0; i < active.Count; i++)
         {
-            ActiveCar o = active[i];
-            if (o == c || o.go == null || o.dir != c.dir) continue;
+            ActiveCar otherCar = active[i];
+            if (otherCar == c || otherCar.go == null || otherCar.dir != c.dir) continue;
 
-            float ahead = (o.z - c.z) * c.dir;
+            float ahead = (otherCar.z - c.z) * c.dir;
             if (ahead <= 0f) continue;
-            if (Mathf.Abs(o.x - c.x) >= overlap) continue;
+            if (Mathf.Abs(otherCar.x - c.x) >= overlap) continue;
 
-            float g = ahead - carLength;
-            if (g < gap) { gap = g; best = o; }
+            float candidateGap = ahead - carLength;
+            if (candidateGap < gap)
+            {
+                gap = candidateGap;
+                leader = otherCar;
+            }
         }
 
         if (c.dir > 0 && playerProxy.z > c.z && Mathf.Abs(playerProxy.x - c.x) < overlap)
         {
-            float g = playerProxy.z - c.z - carLength;
-            if (g < gap) { gap = g; best = playerProxy; }
+            float candidateGap = playerProxy.z - c.z - carLength;
+            if (candidateGap < gap)
+            {
+                gap = candidateGap;
+                leader = playerProxy;
+            }
         }
-        return best;
+        return leader;
     }
 
     private void UpdateSpeed(ActiveCar c, float dt)

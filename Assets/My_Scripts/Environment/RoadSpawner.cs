@@ -261,7 +261,11 @@ public class RoadSpawner : MonoBehaviour
 
             bool underBridge = false;
             foreach (Transform br in bridges)
-                if (r.transform.IsChildOf(br)) { underBridge = true; break; }
+                if (r.transform.IsChildOf(br))
+                {
+                    underBridge = true;
+                    break;
+                }
             if (underBridge) continue;
 
             var box = new Box
@@ -356,14 +360,23 @@ public class RoadSpawner : MonoBehaviour
         EnsureMeasured();
         if (surfaceY == null || surfaceY.Length == 0) return false;
 
-        int n = surfaceY.Length;
-        int start = Mathf.Clamp(Mathf.RoundToInt((worldX - surfaceMinX) / SurfaceStep), 0, n - 1);
+        int sampleCount = surfaceY.Length;
+        int nearestSample = Mathf.Clamp(Mathf.RoundToInt((worldX - surfaceMinX) / SurfaceStep), 0, sampleCount - 1);
 
-        for (int d = 0; d < n; d++)
+        for (int offset = 0; offset < sampleCount; offset++)
         {
-            int a = start - d, b = start + d;
-            if (a >= 0 && !float.IsNaN(surfaceY[a])) { y = surfaceY[a]; return true; }
-            if (b < n && !float.IsNaN(surfaceY[b])) { y = surfaceY[b]; return true; }
+            int left = nearestSample - offset;
+            int right = nearestSample + offset;
+            if (left >= 0 && !float.IsNaN(surfaceY[left]))
+            {
+                y = surfaceY[left];
+                return true;
+            }
+            if (right < sampleCount && !float.IsNaN(surfaceY[right]))
+            {
+                y = surfaceY[right];
+                return true;
+            }
         }
         return false;
     }
@@ -421,7 +434,11 @@ public class RoadSpawner : MonoBehaviour
                 if (!float.IsNegativeInfinity(best)) values.Add(best);
             }
 
-            if (values.Count == 0) { surfaceY[i] = float.NaN; continue; }
+            if (values.Count == 0)
+            {
+                surfaceY[i] = float.NaN;
+                continue;
+            }
 
             values.Sort();
             surfaceY[i] = values[values.Count / 2];
