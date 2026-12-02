@@ -1,4 +1,6 @@
+using System.Collections;
 using UnityEngine;
+using UnityEngine.UI;
 
 [DefaultExecutionOrder(-200)]
 public class VehicleSceneSetup : MonoBehaviour
@@ -8,6 +10,13 @@ public class VehicleSceneSetup : MonoBehaviour
 
     [SerializeField] private string fallbackVehicleName;
 
+    [Min(0f)] [SerializeField] private float startupFadeSeconds = 0.45f;
+    private Transform selectedChild;
+    private CarController car;
+    private CanvasGroup curtain;
+    private float previousTimeScale;
+    private bool holdingStartupPause;
+
     [Header("Close-Pass Sensors")]
     [SerializeField] private string lowScoreTag = "LowScore";
 
@@ -15,19 +24,15 @@ public class VehicleSceneSetup : MonoBehaviour
 
     [SerializeField] private bool enableSensorColliders = true;
 
-    private void Start()
+    private void Awake()
     {
+        if (FindAnyObjectByType<MainMenuUIManager>() != null) return;
+
         string selectedVehicle = MainMenuUIManager.SelectedVehicleName;
 
         if (string.IsNullOrWhiteSpace(selectedVehicle))
         {
-            selectedVehicle = fallbackVehicleName;
-
-            if (string.IsNullOrWhiteSpace(selectedVehicle))
-            {
-                Debug.LogWarning("VehicleSceneSetup: no selected vehicle or fallback vehicle was provided.", this);
-                return;
-            }
+            selectedVehicle = string.IsNullOrWhiteSpace(fallbackVehicleName) ? "AutoPurple" : fallbackVehicleName;
         }
 
         GameObject vehicleParent = FindSceneObjectIncludingInactive(vehicleParentObjectName);
@@ -38,9 +43,7 @@ public class VehicleSceneSetup : MonoBehaviour
             return;
         }
 
-        vehicleParent.SetActive(true);
-
-        Transform selectedChild = vehicleParent.transform.Find(selectedVehicle);
+        selectedChild = vehicleParent.transform.Find(selectedVehicle);
         if (selectedChild == null)
         {
             Debug.LogError(
@@ -48,6 +51,12 @@ public class VehicleSceneSetup : MonoBehaviour
             return;
         }
 
+        previousTimeScale = Time.timeScale;
+        holdingStartupPause = true;
+        Time.timeScale = 0f;
+        if (startupFadeSeconds > 0f) CreateCurtain();
+
+        vehicleParent.SetActive(true);
         foreach (Transform child in vehicleParent.transform)
         {
             bool isSelectedVehicle = child == selectedChild;
@@ -59,12 +68,56 @@ public class VehicleSceneSetup : MonoBehaviour
 
         EnableSceneScoreSensors(vehicleParent.transform, selectedChild);
 
-        CarController car = FindAnyObjectByType<CarController>();
+        car = FindAnyObjectByType<CarController>();
         if (car != null)
-            car.BindVehicle(selectedChild);
+            car.PrepareSteeringHandle(selectedChild);
         else
             Debug.LogWarning("VehicleSceneSetup: no CarController was found to bind the selected vehicle.", this);
 
+    }
+
+    private IEnumerator Start()
+    {
+        if (!holdingStartupPause) yield break;
+        if (car != null) car.BindVehicle(selectedChild);
+
+        float elapsed = 0f;
+        while (curtain != null && elapsed < startupFadeSeconds)
+        {
+            curtain.alpha = 1f - Mathf.SmoothStep(0f, 1f, elapsed / startupFadeSeconds);
+            yield return null;
+            elapsed += Time.unscaledDeltaTime;
+        }
+        EndStartupPause();
+    }
+
+    private void CreateCurtain()
+    {
+        var overlay = new GameObject("Vehicle Startup Fade", typeof(Canvas), typeof(CanvasGroup), typeof(GraphicRaycaster));
+        overlay.transform.SetParent(transform, false);
+        Canvas canvas = overlay.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = short.MaxValue;
+        curtain = overlay.GetComponent<CanvasGroup>();
+
+        var background = new GameObject("Black", typeof(RectTransform), typeof(Image));
+        var rect = (RectTransform)background.transform;
+        rect.SetParent(overlay.transform, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        background.GetComponent<Image>().color = Color.black;
+    }
+
+    private void OnDisable() => EndStartupPause();
+
+    private void EndStartupPause()
+    {
+        if (!holdingStartupPause) return;
+        holdingStartupPause = false;
+        Time.timeScale = previousTimeScale;
+        if (curtain != null) Destroy(curtain.gameObject);
+        curtain = null;
     }
 
     private void EnableSceneScoreSensors(

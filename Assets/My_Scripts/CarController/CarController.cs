@@ -460,6 +460,10 @@ public partial class CarController : MonoBehaviour
     [SerializeField] private string steerHandleName = "STEERINGPART";
 
     [TabGroup("Car", "Visuals")]
+    [BoxGroup("Car/Visuals/Steer Handle")]
+    [SerializeField] private GameObject steeringHandlePrefab;
+
+    [TabGroup("Car", "Visuals")]
     [BoxGroup("Car/Visuals/Cockpit")]
     [SerializeField] private string cockpitChildName = "Cockpit";
 
@@ -617,6 +621,7 @@ public partial class CarController : MonoBehaviour
 
     void Update()
     {
+        UpdateHandleThrottle();
         if (Time.timeScale <= 0f) return;
 
         if (crashed)

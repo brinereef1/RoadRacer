@@ -289,7 +289,6 @@ public class ScoreManager : MonoBehaviour
                 {
                     ResolvePendingForBox(box);
                     done.Remove(box);
-                    RemovePending(box);
                 }
                 else if (remembered)
                 {
@@ -517,7 +516,7 @@ public class ScoreManager : MonoBehaviour
         return null;
     }
 
-    private void RemovePending(BoxCollider box)
+    public void CancelPendingClosePass(BoxCollider box)
     {
         for (int i = pending.Count - 1; i >= 0; i--)
         {

@@ -305,7 +305,7 @@ public partial class TrafficSpawner : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt > 0f) UpdateTraffic(dt);
         FillAhead();
-        RecycleBehind();
+        RecycleDistantTraffic();
     }
 
     public void GetTrafficBoxes(List<TrafficBox> list)

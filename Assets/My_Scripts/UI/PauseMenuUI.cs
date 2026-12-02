@@ -77,7 +77,7 @@ public class PauseMenuUI : MonoBehaviour
 
     public void Pause()
     {
-        if (isPaused || leaving) return;
+        if (isPaused || leaving || Time.timeScale <= 0f) return;
         if (car != null && car.IsCrashed) return;
 
         isPaused = true;

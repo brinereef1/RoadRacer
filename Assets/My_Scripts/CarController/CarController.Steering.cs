@@ -57,7 +57,7 @@ public partial class CarController
             frontRightWheel.localRotation = frontRightBaseRotation * Quaternion.Euler(0f, currentWheelSteer, 0f);
 
         ApplyCarOrientation();
-        ApplySteerHandle();
+        // ApplySteerHandle(); // The animated handle currently owns its rotation.
     }
 
     private void ApplyCarOrientation()

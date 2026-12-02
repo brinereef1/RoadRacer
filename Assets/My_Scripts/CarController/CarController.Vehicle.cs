@@ -4,8 +4,21 @@ public partial class CarController
 {
     public bool CockpitView => cockpitView;
 
+    private GameObject installedHandle;
+    private Transform originalHandle;
+    private bool originalHandleWasActive;
+    private Animator handleAnimator;
+    private int accelerationParameter;
+    private int handleIdleState;
+    private bool handleAnimatorChecked;
+    private bool accelerationRequested;
+    private bool throttleWasHeld;
+
     public void SetCockpitView(bool inside)
     {
+        if (!inside && handleAnimator != null && handleAnimator.isInitialized)
+            handleAnimator.SetBool(accelerationParameter, false);
+        accelerationRequested = false;
         cockpitView = inside;
         ApplyCockpitState();
     }
@@ -49,15 +62,12 @@ public partial class CarController
     {
         if (vehicle == null) return;
 
-        boundVehicle = vehicle;
+        PrepareSteeringHandle(vehicle);
 
         Transform tires = FindDeep(vehicle, tirePartsName);
         Transform tireRoot = tires != null ? tires : vehicle;
         Transform left = FindDeep(tireRoot, frontLeftTireName);
         Transform right = FindDeep(tireRoot, frontRightTireName);
-
-        Transform steering = FindDeep(vehicle, steeringPartsName);
-        Transform handle = FindDeep(steering != null ? steering : vehicle, steerHandleName);
 
         if (left != null) frontLeftWheel = left;
         else Debug.LogWarning($"CarController: '{frontLeftTireName}' not found under '{vehicle.name}'.", this);
@@ -65,19 +75,118 @@ public partial class CarController
         if (right != null) frontRightWheel = right;
         else Debug.LogWarning($"CarController: '{frontRightTireName}' not found under '{vehicle.name}'.", this);
 
-        if (handle != null) steerHandle = handle;
-        else Debug.LogWarning($"CarController: '{steerHandleName}' not found under '{vehicle.name}'.", this);
-
         CaptureVisualBases();
         ApplyCockpitState();
         SetupNitroExhaust(vehicle);
 
         if (TryGetComponent<TireSurfaceEffects>(out var tireEffects))
-        {
             tireEffects.BindVehicle(vehicle, tireRoot, left, right);
-        }
-        
+
         ApplyUpgrades(vehicle.name);
+    }
+
+    internal void PrepareSteeringHandle(Transform vehicle)
+    {
+        if (boundVehicle == vehicle) return;
+        if (installedHandle != null)
+        {
+            installedHandle.SetActive(false);
+            Destroy(installedHandle);
+            installedHandle = null;
+            handleAnimator = null;
+            if (originalHandle != null) originalHandle.gameObject.SetActive(originalHandleWasActive);
+        }
+        boundVehicle = vehicle;
+
+        Transform steering = FindDeep(vehicle, steeringPartsName);
+        Transform handle = FindDeep(steering != null ? steering : vehicle, steerHandleName);
+
+        if (handle != null) steerHandle = handle;
+        else Debug.LogWarning($"CarController: '{steerHandleName}' not found under '{vehicle.name}'.", this);
+
+        if (steeringHandlePrefab != null && installedHandle == null)
+        {
+            if (steering != null)
+                InstallHandle(steering, handle);
+            else
+                Debug.LogWarning($"CarController: cannot install the handle; '{steeringPartsName}' is missing on '{vehicle.name}'.", this);
+        }
+
+    }
+
+    private void InstallHandle(Transform steering, Transform handle)
+    {
+        installedHandle = Instantiate(steeringHandlePrefab, steering, false);
+        steerHandle = installedHandle.transform;
+        installedHandle.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        installedHandle.transform.localScale = Vector3.one;
+        originalHandle = handle;
+        if (handle != null)
+        {
+            originalHandleWasActive = handle.gameObject.activeSelf;
+            handle.gameObject.SetActive(false);
+        }
+
+        handleAnimatorChecked = false;
+        accelerationRequested = false;
+        handleIdleState = 0;
+    }
+
+    private void BindHandleAnimator()
+    {
+        handleAnimatorChecked = true;
+        foreach (Animator animator in installedHandle.GetComponentsInChildren<Animator>(true))
+        {
+            if (animator.runtimeAnimatorController == null) continue;
+            foreach (AnimatorControllerParameter parameter in animator.parameters)
+            {
+                if (parameter.type != AnimatorControllerParameterType.Bool) continue;
+                if (parameter.name != "isAccelaration" && parameter.name != "isAccelarating") continue;
+
+                handleAnimator = animator;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                accelerationParameter = parameter.nameHash;
+                return;
+            }
+        }
+        Debug.LogWarning($"CarController: '{steeringHandlePrefab.name}' needs an Animator with an isAccelaration bool.", this);
+    }
+
+    private void UpdateHandleThrottle()
+    {
+        bool held = Input.GetKey(throttleKey) || Input.GetKey(altThrottleKey) || MobileInput.Throttle;
+        bool pressed = held && !throttleWasHeld;
+        throttleWasHeld = held;
+
+        if (!cockpitView || installedHandle == null || !installedHandle.activeInHierarchy) return;
+        if (!handleAnimatorChecked) BindHandleAnimator();
+        if (handleAnimator == null || !handleAnimator.isActiveAndEnabled) return;
+
+        if (pressed && !crashed && Time.timeScale > 0f) accelerationRequested = true;
+        if (!handleAnimator.isInitialized) return;
+
+        if (handleIdleState == 0)
+            handleIdleState = handleAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash;
+
+        if (!accelerationRequested || crashed || Time.timeScale <= 0f)
+        {
+            accelerationRequested = false;
+            handleAnimator.SetBool(accelerationParameter, false);
+            return;
+        }
+
+        if (pressed && handleIdleState != 0 &&
+            (handleAnimator.IsInTransition(0) || handleAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash != handleIdleState))
+        {
+            handleAnimator.Play(handleIdleState, 0, 0f);
+            handleAnimator.Update(0f);
+        }
+        handleAnimator.SetBool(accelerationParameter, true);
+        if (handleAnimator.IsInTransition(0) || handleAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash != handleIdleState)
+        {
+            handleAnimator.SetBool(accelerationParameter, false);
+            accelerationRequested = false;
+        }
     }
 
     public void ApplyUpgrades(string vehicleName)

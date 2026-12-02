@@ -63,7 +63,8 @@ public partial class TrafficSpawner
         int laneCount = carController.LaneCount;
         int firstLane = FirstSameLane;
         int sameLanes = laneCount - firstLane;
-        if (sameLanes < 3) return false;
+        if (sameLanes < 2) return false;
+        if (sameLanes == 2) return TrySpawnTandem(firstLane, z);
 
         int openLaneCount = Mathf.Clamp(Random.Range(formationOpenLanes.x, formationOpenLanes.y + 1), 1, sameLanes - 1);
         int openStart = Random.Range(firstLane, laneCount - openLaneCount + 1);
@@ -93,7 +94,30 @@ public partial class TrafficSpawner
                 trafficCar.preferLane = lane < openStart ? lane + 1 : lane - 1;
             }
         }
-        return spawned >= 2;
+        return spawned > 0;
+    }
+
+    private bool TrySpawnTandem(int firstLane, float z)
+    {
+        // Put both cars in one lane so there is a route past the pair.
+        int laneOffset = Random.Range(0, 2);
+        int lane = firstLane + laneOffset;
+        float laneX = carController.GetLaneCenterX(lane);
+        float passingX = carController.GetLaneCenterX(firstLane + 1 - laneOffset);
+        float frontZ = z + Mathf.Max(minLaneGapZ, carLength) + Random.Range(0f, formationStagger);
+        if (!IsSpawnClear(laneX, z) || !IsSpawnClear(laneX, frontZ) ||
+            !IsSpawnClear(passingX, z) || !IsSpawnClear(passingX, frontZ)) return false;
+
+        int frontPrefab = PickPrefabIndex();
+        int rearPrefab = PickPrefabIndex();
+        if (trafficPrefabs[frontPrefab] == null || trafficPrefabs[rearPrefab] == null) return false;
+
+        float speed = Random.Range(trafficSpeedKmph.x, trafficSpeedKmph.y) * KmphToUnits;
+        ActiveCar front = SpawnCar(frontPrefab, lane, frontZ, speed, Archetype.Normal);
+        ActiveCar rear = SpawnCar(rearPrefab, lane, z, speed, Archetype.Normal);
+        front.aggressive = rear.aggressive = false;
+        front.changesLeft = rear.changesLeft = 0;
+        return true;
     }
 
     private bool TryPickLane(float spawnZ, out int lane)
@@ -125,14 +149,17 @@ public partial class TrafficSpawner
         return true;
     }
 
-    private void RecycleBehind()
+    private void RecycleDistantTraffic()
     {
         float behindLimit = TargetZ() - despawnBehindDistance;
+        float maxSpeed = Mathf.Max(carController.TopSpeedKmph, carController.NitrousTopSpeedKmph);
+        float spawnRange = Mathf.Max(spawnAheadDistance, maxSpeed * KmphToUnits * spawnAheadSeconds);
+        float aheadLimit = TargetZ() + 3f * spawnRange + minLaneGapZ + formationStagger;
 
         for (int i = active.Count - 1; i >= 0; i--)
         {
             ActiveCar car = active[i];
-            if (car.go != null && car.z >= behindLimit) continue;
+            if (car.go != null && car.z >= behindLimit && (car.dir < 0 || car.z <= aheadLimit)) continue;
 
             if (car.go != null)
             {

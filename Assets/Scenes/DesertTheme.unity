@@ -49130,6 +49130,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VehicleSceneSetup
   vehicleParentObjectName: MainCar
   fallbackVehicleName: 
+  startupFadeSeconds: 0.45
   lowScoreTag: LowScore
   highScoreTag: HighScore
   enableSensorColliders: 1
@@ -49214,7 +49215,6 @@ MonoBehaviour:
   sideRoll: 5
   sideYaw: 3
   sideImpactCooldown: 0.5
-  playerStopDecelKmph: 60
   trafficStopDecel: 15
   cameraHoldTime: 0.2
   cameraStopTime: 2
@@ -49261,7 +49261,6 @@ MonoBehaviour:
   idleRpm: 1000
   redlineRpm: 7000
   shiftUpRpm: 6200
-  shiftDownRpm: 3000
   maxAccelerationKmph: 28
   torqueCurve:
     serializedVersion: 2
@@ -49364,7 +49363,8 @@ MonoBehaviour:
   frontLeftTireName: TIRE2
   frontRightTireName: TIRE1
   steeringPartsName: Cockpit
-  steerHandleName: pasted__sttering
+  steerHandleName: 
+  steeringHandlePrefab: {fileID: 8479034976731474525, guid: 3bfe4cf5df2fbbb4d8d352af1fd30604, type: 3}
   cockpitChildName: Cockpit
   steerHandle: {fileID: 0}
   maxHandleAngle: 60
@@ -49415,6 +49415,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a27cd79c079e12d49a11eec70edeba51, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TireSurfaceEffects
+  shoulderBlendWidth: 2.5
   groundLayers:
     serializedVersion: 2
     m_Bits: 8
@@ -49436,6 +49437,10 @@ MonoBehaviour:
   brakingStartsAt: 0.3
   sidewaysStartsAt: 0.9
   sampleInterval: 0.01
+  showTireTrails: 1
+  trailColor: {r: 0.08, g: 0.075, b: 0.07, a: 0.78}
+  trailWidth: 0.26
+  trailLifetime: 1.4
 --- !u!1 &864856551
 GameObject:
   m_ObjectHideFlags: 0

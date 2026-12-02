@@ -373,6 +373,7 @@ public class CollisionHandler : MonoBehaviour
 
         crashed = true;
         crashedInto = hit;
+        if (scoreManager != null) scoreManager.CancelPendingClosePass(hit);
 
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(true);
