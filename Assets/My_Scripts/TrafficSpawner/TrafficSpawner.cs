@@ -190,6 +190,9 @@ public partial class TrafficSpawner : MonoBehaviour
         public float crashDecel;
         public RearLampVisual rearLeftIndicator;
         public RearLampVisual rearRightIndicator;
+        public SpriteRenderer[] replacementTurnGlows;
+        public RearLampVisual frontLeftIndicator;
+        public RearLampVisual frontRightIndicator;
         public int indicatorDirection;
         public float indicatorTimer;
         public bool indicatorLit;
@@ -201,11 +204,22 @@ public partial class TrafficSpawner : MonoBehaviour
         public Light[] lights;
         public Renderer[] renderers;
         public MaterialPropertyBlock propertyBlock;
+        public Color[] originalLightColors;
+        public bool[] originalLightStates;
     }
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private Sprite replacementTurnSprite;
+    private Texture2D replacementTurnTexture;
+    private Camera indicatorCamera;
+
+    private void OnDestroy()
+    {
+        if (replacementTurnSprite != null) Destroy(replacementTurnSprite);
+        if (replacementTurnTexture != null) Destroy(replacementTurnTexture);
+    }
 
     private readonly Dictionary<int, Queue<GameObject>> pools = new Dictionary<int, Queue<GameObject>>();
     private float[] prefabWeights;
@@ -550,6 +564,7 @@ public partial class TrafficSpawner : MonoBehaviour
         }
 
         c.go.transform.SetPositionAndRotation(new Vector3(c.x, spawnY, c.z), Quaternion.Euler(pitch, yaw, 0f));
+        FaceReplacementTurnGlows(c);
     }
 
 }

@@ -73,6 +73,21 @@ public class MainMenuUIManager : MonoBehaviour
     [SerializeField] private Button playButton;
     [SerializeField] private Button exitButton;
 
+    [Header("Settings")]
+    [SerializeField] private CanvasGroup settingsPanel;
+    [SerializeField] private CanvasGroup audioSettingsPanel;
+    [SerializeField] private CanvasGroup displaySettingsPanel;
+    [SerializeField] private Button settingsButton;
+    [SerializeField] private Button audioSettingsButton;
+    [SerializeField] private Button displaySettingsButton;
+    [SerializeField] private Button settingsBackButton;
+    [SerializeField] private Button audioBackButton;
+    [SerializeField] private Button displayBackButton;
+    [SerializeField] private Slider musicSlider;
+    [SerializeField] private Slider sfxSlider;
+    [SerializeField] private Toggle musicMute;
+    [SerializeField] private Toggle sfxMute;
+
 
     [Header("Theme Selection UI")]
     [SerializeField] private CanvasGroup themeContentGroup;
@@ -200,6 +215,7 @@ public class MainMenuUIManager : MonoBehaviour
             InitializeHiddenPanel(timeOfDayPanel);
 
         InitializeHiddenPanel(vehicleSelectionPanel);
+        InitializeSettings();
 
         themeContentGroup.alpha = 1f;
         vehicleInfoGroup.alpha = 1f;
@@ -218,6 +234,153 @@ public class MainMenuUIManager : MonoBehaviour
         panel.alpha = 0f;
         panel.interactable = false;
         panel.blocksRaycasts = false;
+    }
+
+    private void InitializeSettings()
+    {
+        BindSettingsControls();
+        if (displaySettingsPanel == null && audioSettingsPanel != null && audioBackButton != null)
+            CreateDisplaySettingsPanel();
+
+        if (settingsPanel != null) InitializeHiddenPanel(settingsPanel);
+        if (audioSettingsPanel != null) InitializeHiddenPanel(audioSettingsPanel);
+        if (displaySettingsPanel != null) InitializeHiddenPanel(displaySettingsPanel);
+
+        if (settingsButton != null) settingsButton.onClick.AddListener(() => NavigateSettings(mainMenuPanel, settingsPanel));
+        if (audioSettingsButton != null) audioSettingsButton.onClick.AddListener(OpenAudioSettings);
+        if (displaySettingsButton != null) displaySettingsButton.onClick.AddListener(() => NavigateSettings(settingsPanel, displaySettingsPanel));
+        if (settingsBackButton != null) settingsBackButton.onClick.AddListener(() => NavigateSettings(settingsPanel, mainMenuPanel));
+        if (displayBackButton != null) displayBackButton.onClick.AddListener(() => NavigateSettings(displaySettingsPanel, settingsPanel));
+        if (audioBackButton != null) audioBackButton.onClick.AddListener(CloseAudioSettings);
+
+        if (musicSlider != null) musicSlider.onValueChanged.AddListener(value => AudioManager.Instance?.SetMusicVolume(value));
+        if (sfxSlider != null) sfxSlider.onValueChanged.AddListener(value => AudioManager.Instance?.SetSfxVolume(value));
+        if (musicMute != null) musicMute.onValueChanged.AddListener(value => AudioManager.Instance?.SetMusicMuted(value));
+        if (sfxMute != null) sfxMute.onValueChanged.AddListener(value => AudioManager.Instance?.SetSfxMuted(value));
+    }
+
+    private void BindSettingsControls()
+    {
+        Transform canvas = mainMenuPanel.transform.parent;
+        if (settingsPanel == null)
+            settingsPanel = canvas.Find("SettingsPanel")?.GetComponent<CanvasGroup>();
+        if (displaySettingsPanel == null)
+            displaySettingsPanel = canvas.Find("DisplaySettingsPanel")?.GetComponent<CanvasGroup>();
+        if (displayBackButton == null && displaySettingsPanel != null)
+            displayBackButton = displaySettingsPanel.transform.Find("BackButton")?.GetComponent<Button>();
+        if (audioSettingsPanel == null)
+        {
+            foreach (Transform child in canvas)
+            {
+                if (child.name.Trim() != "AudioSettingsPanel") continue;
+                audioSettingsPanel = child.GetComponent<CanvasGroup>();
+                break;
+            }
+        }
+
+        if (settingsButton == null)
+            settingsButton = mainMenuPanel.transform.Find("SettingsButton")?.GetComponent<Button>();
+        if (settingsPanel != null)
+        {
+            Transform panel = settingsPanel.transform;
+            if (audioSettingsButton == null) audioSettingsButton = panel.Find("AudioButton")?.GetComponent<Button>();
+            if (displaySettingsButton == null) displaySettingsButton = panel.Find("DisplayButton")?.GetComponent<Button>();
+            if (settingsBackButton == null) settingsBackButton = panel.Find("BackButton")?.GetComponent<Button>();
+        }
+
+        if (audioSettingsPanel == null) return;
+        Transform audioPanel = audioSettingsPanel.transform;
+        if (audioBackButton == null) audioBackButton = audioPanel.Find("BackButton")?.GetComponent<Button>();
+        if (musicSlider == null) musicSlider = audioPanel.Find("MusicPanel/Slider")?.GetComponent<Slider>();
+        if (sfxSlider == null) sfxSlider = audioPanel.Find("SfxPanel/Slider")?.GetComponent<Slider>();
+        if (musicMute == null) musicMute = BindMuteToggle(audioPanel.Find("MusicPanel/Background"));
+        if (sfxMute == null) sfxMute = BindMuteToggle(audioPanel.Find("SfxPanel/Background"));
+    }
+
+    private static Toggle BindMuteToggle(Transform checkbox)
+    {
+        if (checkbox == null) return null;
+        if (checkbox.TryGetComponent(out Toggle existing)) return existing;
+
+        Toggle toggle = checkbox.gameObject.AddComponent<Toggle>();
+        toggle.targetGraphic = checkbox.GetComponent<Image>();
+        toggle.graphic = checkbox.Find("Checkmark")?.GetComponent<Image>();
+        if (toggle.graphic != null) toggle.graphic.raycastTarget = false;
+        toggle.SetIsOnWithoutNotify(false);
+
+        TMP_Text rowLabel = checkbox.parent.GetComponentInChildren<TMP_Text>(true);
+        if (rowLabel != null)
+        {
+            TMP_Text label = Instantiate(rowLabel, checkbox, false);
+            label.name = "MuteLabel";
+            label.text = "Mute";
+            label.raycastTarget = false;
+            label.enableAutoSizing = false;
+            label.fontSize = 28f;
+            label.alignment = TextAlignmentOptions.Center;
+            label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            label.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            label.rectTransform.anchoredPosition = new Vector2(0f, -22f);
+            label.rectTransform.sizeDelta = new Vector2(100f, 35f);
+        }
+
+        return toggle;
+    }
+
+    private void CreateDisplaySettingsPanel()
+    {
+        RectTransform audioRect = (RectTransform)audioSettingsPanel.transform;
+        var panel = new GameObject("DisplaySettingsPanel", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+        panel.SetActive(false);
+        panel.layer = audioRect.gameObject.layer;
+        RectTransform rect = (RectTransform)panel.transform;
+        rect.SetParent(audioRect.parent, false);
+        rect.anchorMin = audioRect.anchorMin;
+        rect.anchorMax = audioRect.anchorMax;
+        rect.pivot = audioRect.pivot;
+        rect.sizeDelta = audioRect.sizeDelta;
+        rect.anchoredPosition = audioRect.anchoredPosition;
+        displaySettingsPanel = panel.GetComponent<CanvasGroup>();
+
+        Image audioBackground = audioRect.GetComponent<Image>();
+        if (audioBackground != null)
+        {
+            Image displayBackground = panel.GetComponent<Image>();
+            displayBackground.sprite = audioBackground.sprite;
+            displayBackground.type = audioBackground.type;
+            displayBackground.color = audioBackground.color;
+            displayBackground.material = audioBackground.material;
+        }
+
+        TMP_Text title = audioRect.Find("TitleText")?.GetComponent<TMP_Text>();
+        if (title != null) Instantiate(title, rect, false).text = "Display";
+        displayBackButton = Instantiate(audioBackButton, rect, false);
+        displayBackButton.name = "BackButton";
+    }
+
+    private void OpenAudioSettings()
+    {
+        AudioManager audio = AudioManager.Instance;
+        if (audio != null)
+        {
+            if (musicSlider != null) musicSlider.SetValueWithoutNotify(audio.MusicVolume);
+            if (sfxSlider != null) sfxSlider.SetValueWithoutNotify(audio.SfxVolume);
+            if (musicMute != null) musicMute.SetIsOnWithoutNotify(audio.MusicMuted);
+            if (sfxMute != null) sfxMute.SetIsOnWithoutNotify(audio.SfxMuted);
+        }
+        NavigateSettings(settingsPanel, audioSettingsPanel);
+    }
+
+    private void CloseAudioSettings()
+    {
+        PlayerPrefs.Save();
+        NavigateSettings(audioSettingsPanel, settingsPanel);
+    }
+
+    private void NavigateSettings(CanvasGroup from, CanvasGroup to)
+    {
+        if (!isTransitioning && from != null && to != null)
+            StartCoroutine(SwitchPanels(from, to));
     }
 
     private void Update()

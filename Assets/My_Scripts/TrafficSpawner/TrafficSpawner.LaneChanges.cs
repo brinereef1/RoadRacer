@@ -150,7 +150,8 @@ public partial class TrafficSpawner
 
     private void StartChange(ActiveCar c, int newLane, float newX, bool intoPlayerLane)
     {
-        SetRearIndicatorDirection(c, newX - c.x);
+        if (c.replacementTurnGlows == null || c.indicatorDirection == 0)
+            SetRearIndicatorDirection(c, newX - c.x);
         c.changing = true;
         c.changeT = 0f;
         c.startX = c.x;
@@ -173,6 +174,20 @@ public partial class TrafficSpawner
 
         c.rearLeftIndicator = CreateRearLampVisual(left);
         c.rearRightIndicator = CreateRearLampVisual(right);
+        bool replacement = c.prefabIndex == autoPrefabIndex;
+        Transform frontLeft = replacement ? FindChildRecursive(vehicle.transform, "FrontLeft") : null;
+        Transform frontRight = replacement ? FindChildRecursive(vehicle.transform, "FrontRight") : null;
+        c.frontLeftIndicator = CreateRearLampVisual(frontLeft);
+        c.frontRightIndicator = CreateRearLampVisual(frontRight);
+        c.replacementTurnGlows = replacement
+            ? new[]
+            {
+                GetTurnGlow(left, vehicle.transform, false),
+                GetTurnGlow(frontLeft, vehicle.transform, true),
+                GetTurnGlow(right, vehicle.transform, false),
+                GetTurnGlow(frontRight, vehicle.transform, true)
+            }
+            : null;
         StopRearIndicators(c);
 
         if (warnIfRearIndicatorsMissing &&
@@ -186,17 +201,106 @@ public partial class TrafficSpawner
         }
     }
 
+    private SpriteRenderer GetTurnGlow(Transform lamp, Transform vehicle, bool front)
+    {
+        if (lamp == null) return null;
+        string glowName = $"{lamp.name} Traffic Indicator Glow";
+        Transform existing = vehicle.Find(glowName);
+        if (existing != null) return existing.GetComponent<SpriteRenderer>();
+
+        if (replacementTurnSprite == null)
+        {
+            const int size = 32;
+            replacementTurnTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            replacementTurnTexture.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float radius = Vector2.Distance(new Vector2(x, y), Vector2.one * 15.5f) / 15.5f;
+                    float alpha = 1f - Mathf.SmoothStep(0.15f, 1f, radius);
+                    replacementTurnTexture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            replacementTurnTexture.Apply(false, true);
+            replacementTurnSprite = Sprite.Create(replacementTurnTexture,
+                new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.FullRect);
+        }
+
+        var glow = new GameObject(glowName);
+        glow.layer = lamp.gameObject.layer;
+        glow.transform.SetParent(vehicle, false);
+        // Keep the sprite outside the bodywork and independent of the lamp's import scale.
+        glow.transform.position = lamp.position + vehicle.forward * (front ? 0.30f : -0.30f);
+
+        SpriteRenderer renderer = glow.AddComponent<SpriteRenderer>();
+        renderer.sprite = replacementTurnSprite;
+        renderer.color = rearTurnIndicatorColor;
+        renderer.enabled = false;
+        return renderer;
+    }
+
+    private void FaceReplacementTurnGlows(ActiveCar car)
+    {
+        if (car.replacementTurnGlows == null || car.indicatorDirection == 0 || !car.indicatorLit) return;
+        if (indicatorCamera == null) indicatorCamera = Camera.main;
+        if (indicatorCamera == null) return;
+
+        Transform cameraTransform = indicatorCamera.transform;
+        foreach (SpriteRenderer glow in car.replacementTurnGlows)
+        {
+            if (glow == null || !glow.enabled) continue;
+            Transform marker = glow.transform;
+            marker.rotation = cameraTransform.rotation;
+            float distance = Vector3.Distance(marker.position, cameraTransform.position);
+            marker.localScale = Vector3.one * Mathf.Clamp(distance * 0.015f, 0.48f, 0.95f);
+        }
+    }
+
+    private void UpdateReplacementTurnGlows(ActiveCar car)
+    {
+        if (car.replacementTurnGlows == null) return;
+        for (int i = 0; i < car.replacementTurnGlows.Length; i++)
+        {
+            SpriteRenderer glow = car.replacementTurnGlows[i];
+            int side = i < 2 ? -1 : 1;
+            if (glow != null) glow.enabled = car.indicatorLit && car.indicatorDirection == side;
+        }
+        UpdateFrontTurnLight(car.frontLeftIndicator, car.indicatorDirection == -1, car.indicatorLit);
+        UpdateFrontTurnLight(car.frontRightIndicator, car.indicatorDirection == 1, car.indicatorLit);
+    }
+
+    private void UpdateFrontTurnLight(RearLampVisual lamp, bool signalling, bool lit)
+    {
+        if (lamp == null) return;
+        for (int i = 0; i < lamp.lights.Length; i++)
+        {
+            Light light = lamp.lights[i];
+            light.color = signalling ? rearTurnIndicatorColor : lamp.originalLightColors[i];
+            light.enabled = signalling ? lit : lamp.originalLightStates[i];
+        }
+    }
+
     private static RearLampVisual CreateRearLampVisual(Transform root)
     {
         if (root == null) return null;
 
-        return new RearLampVisual
+        Light[] lights = root.GetComponentsInChildren<Light>(true);
+        var lamp = new RearLampVisual
         {
             root = root,
-            lights = root.GetComponentsInChildren<Light>(true),
+            lights = lights,
+            originalLightColors = new Color[lights.Length],
+            originalLightStates = new bool[lights.Length],
             renderers = root.GetComponentsInChildren<Renderer>(true),
             propertyBlock = new MaterialPropertyBlock()
         };
+        for (int i = 0; i < lights.Length; i++)
+        {
+            lamp.originalLightColors[i] = lights[i].color;
+            lamp.originalLightStates[i] = lights[i].enabled;
+        }
+        return lamp;
     }
 
     private static Transform FindChildRecursive(Transform parent, string childName)
@@ -262,6 +366,7 @@ public partial class TrafficSpawner
             : (lateralDelta < 0f ? -1 : 1);
         c.indicatorTimer = 0f;
         c.indicatorLit = true;
+        UpdateReplacementTurnGlows(c);
 
         if (c.indicatorDirection == -1)
         {
@@ -289,6 +394,7 @@ public partial class TrafficSpawner
         {
             c.indicatorTimer -= interval;
             c.indicatorLit = !c.indicatorLit;
+            UpdateReplacementTurnGlows(c);
 
             if (c.indicatorDirection == -1)
             {
@@ -308,6 +414,7 @@ public partial class TrafficSpawner
         if (c == null) return;
 
         c.indicatorDirection = 0;
+        UpdateReplacementTurnGlows(c);
         c.indicatorTimer = 0f;
         c.indicatorLit = true;
 

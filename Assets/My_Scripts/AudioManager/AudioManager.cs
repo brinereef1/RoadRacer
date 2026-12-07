@@ -20,6 +20,43 @@ public class AudioManager : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] private float masterVolume = 1f;
     [Range(0f, 1f)] [SerializeField] private float musicVolume = 0.6f;
     [Range(0f, 1f)] [SerializeField] private float sfxVolume = 1f;
+    private const string MusicVolumeKey = "Audio.MusicVolume";
+    private const string SfxVolumeKey = "Audio.SfxVolume";
+    private const string MusicMuteKey = "Audio.MusicMuted";
+    private const string SfxMuteKey = "Audio.SfxMuted";
+
+    public float MusicVolume => musicVolume;
+    public float SfxVolume => sfxVolume;
+    public bool MusicMuted { get; private set; }
+    public bool SfxMuted { get; private set; }
+    public static float SfxGain => Instance == null ? 1f : Instance.GetSfxGain();
+
+    private float GetSfxGain() => SfxMuted ? 0f : sfxVolume;
+
+    public void SetMusicVolume(float value)
+    {
+        musicVolume = Mathf.Clamp01(value);
+        PlayerPrefs.SetFloat(MusicVolumeKey, musicVolume);
+    }
+
+    public void SetSfxVolume(float value)
+    {
+        sfxVolume = Mathf.Clamp01(value);
+        PlayerPrefs.SetFloat(SfxVolumeKey, sfxVolume);
+    }
+
+    public void SetMusicMuted(bool muted)
+    {
+        MusicMuted = muted;
+        musicSource.mute = muted;
+        PlayerPrefs.SetInt(MusicMuteKey, muted ? 1 : 0);
+    }
+
+    public void SetSfxMuted(bool muted)
+    {
+        SfxMuted = muted;
+        PlayerPrefs.SetInt(SfxMuteKey, muted ? 1 : 0);
+    }
     [Range(0f, 1f)] [SerializeField] private float engineVolume = 0.9f;
     [Range(0f, 1f)] [SerializeField] private float uiVolume = 1f;
 
@@ -159,7 +196,12 @@ public class AudioManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(transform.root.gameObject);
 
+        musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumeKey, musicVolume));
+        sfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SfxVolumeKey, sfxVolume));
+        MusicMuted = PlayerPrefs.GetInt(MusicMuteKey, 0) != 0;
+        SfxMuted = PlayerPrefs.GetInt(SfxMuteKey, 0) != 0;
         BuildSources();
+        musicSource.mute = MusicMuted;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
@@ -169,6 +211,11 @@ public class AudioManager : MonoBehaviour
 
         StartMusic();
         BindScene();
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused && Instance == this) PlayerPrefs.Save();
     }
 
     private void OnDestroy()
@@ -406,7 +453,7 @@ public class AudioManager : MonoBehaviour
     {
         loopGain = Mathf.MoveTowards(loopGain, gainTarget, (gainTarget > loopGain ? 5f : 9f) * dt);
 
-        float volume = Mathf.Clamp01(engineLoop.volume * masterVolume * engineVolume * loopGain * loudness);
+        float volume = Mathf.Clamp01(engineLoop.volume * masterVolume * engineVolume * SfxGain * loopGain * loudness);
 
         if (volume > 0.002f && engineLoop.clip != null)
         {
@@ -458,7 +505,7 @@ public class AudioManager : MonoBehaviour
         nitroOnTime = 0f;
         if (!nitroLoopSource.isPlaying) nitroFade = 0f;
 
-        OneShot(nitroBegin, 1f, 1f, sfxVolume, sfxGroup);
+        OneShot(nitroBegin, 1f, 1f, 1f, sfxGroup);
     }
 
     private void OnNitroStopped(float flameLevel)
@@ -466,7 +513,7 @@ public class AudioManager : MonoBehaviour
         nitroActive = false;
 
         if (car != null && !car.IsCrashed && flameLevel >= nitroEndMinLevel)
-            OneShot(nitroEnd, Mathf.Lerp(0.6f, 1f, flameLevel), 1f, sfxVolume, sfxGroup);
+            OneShot(nitroEnd, Mathf.Lerp(0.6f, 1f, flameLevel), 1f, 1f, sfxGroup);
     }
 
     private void UpdateNitro(float dt)
@@ -481,7 +528,7 @@ public class AudioManager : MonoBehaviour
             if (nitroOnTime >= delay) nitroFade = Mathf.MoveTowards(nitroFade, 1f, dt / nitroLoopFadeIn);
         }
 
-        float volume = Mathf.Clamp01(nitroLoop.volume * masterVolume * sfxVolume * Mathf.Pow(level, 0.85f) * nitroFade);
+        float volume = Mathf.Clamp01(nitroLoop.volume * masterVolume * SfxGain * Mathf.Pow(level, 0.85f) * nitroFade);
 
         if (volume > 0.002f && nitroLoop.clip != null)
         {
@@ -507,13 +554,13 @@ public class AudioManager : MonoBehaviour
         float topSpeed = car != null ? Mathf.Max(1f, car.TopSpeedKmph) : 100f;
         float intensity = Mathf.Clamp01(speedKmph / topSpeed);
 
-        OneShot(crash, Mathf.Lerp(0.7f, 1f, intensity), Mathf.Lerp(1.04f, 0.94f, intensity), sfxVolume, sfxGroup);
+        OneShot(crash, Mathf.Lerp(0.7f, 1f, intensity), Mathf.Lerp(1.04f, 0.94f, intensity), 1f, sfxGroup);
     }
 
     private void PlayHitSfx(float intensity)
     {
         intensity = Mathf.Clamp01(intensity);
-        OneShot(hit, Mathf.Lerp(0.45f, 1f, intensity), Mathf.Lerp(1.06f, 0.92f, intensity), sfxVolume, sfxGroup);
+        OneShot(hit, Mathf.Lerp(0.45f, 1f, intensity), Mathf.Lerp(1.06f, 0.92f, intensity), 1f, sfxGroup);
     }
 
     private void StartMusic()
@@ -549,7 +596,7 @@ public class AudioManager : MonoBehaviour
 
         source.outputAudioMixerGroup = group;
         source.clip = sfx.clip;
-        source.volume = Mathf.Clamp01(sfx.volume * volumeScale * category * masterVolume);
+        source.volume = Mathf.Clamp01(sfx.volume * volumeScale * category * masterVolume * SfxGain);
         source.pitch = 1f + Random.Range(-sfx.pitchVariation, sfx.pitchVariation);
         source.Play();
     }
@@ -574,7 +621,7 @@ public class AudioManager : MonoBehaviour
         s.outputAudioMixerGroup = group;
         s.ignoreListenerPause = ignorePause;
         s.clip = sfx.clip;
-        s.volume = Mathf.Clamp01(sfx.volume * volumeScale * category * masterVolume);
+        s.volume = Mathf.Clamp01(sfx.volume * volumeScale * category * masterVolume * SfxGain);
         s.pitch = pitchScale * (1f + Random.Range(-sfx.pitchVariation, sfx.pitchVariation));
         s.Play();
     }

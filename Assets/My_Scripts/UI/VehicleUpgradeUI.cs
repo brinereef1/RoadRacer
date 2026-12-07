@@ -252,7 +252,16 @@ public class VehicleUpgradeUI : MonoBehaviour
 
         effects.PlayVehicle(vehicleTransform, showroomCamera);
         effects.PlayScreenFlash();
-        effects.PlayBanner();
+        int changedStats = 0;
+        string upgradeLabel = null;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (!upgraded[i]) continue;
+            changedStats++;
+            string statName = slots[i].stat == UpgradeStat.TopSpeed ? "Top speed" : slots[i].stat.ToString();
+            upgradeLabel = $"{statName} · Lv {saved[i]}";
+        }
+        effects.PlayBanner(changedStats == 1 ? upgradeLabel : $"{changedStats} stats upgraded");
 
         if (confirmButton != null) effects.PunchUI(confirmButton.transform, 0f, 0.12f);
 

@@ -65,8 +65,13 @@ public partial class CarController
         float pitchDt = Mathf.Min(Time.deltaTime, 0.05f);
         float pitchTarget = shiftDipping && shiftTimer > 0f ? shiftDipPitch : 0f;
         float pitchOmega = PitchOmega;
-        pitchVelocity += (pitchOmega * pitchOmega * (pitchTarget - currentPitch) - 2f * shiftPitchDamping * pitchOmega * pitchVelocity) * pitchDt;
-        currentPitch += pitchVelocity * pitchDt;
+        int steps = Mathf.Max(1, Mathf.CeilToInt(pitchDt * 120f));
+        float step = pitchDt / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            pitchVelocity += (pitchOmega * pitchOmega * (pitchTarget - currentPitch) - 2f * shiftPitchDamping * pitchOmega * pitchVelocity) * step;
+            currentPitch += pitchVelocity * step;
+        }
 
         float targetAccelPitch = isAccelerating && shiftTimer <= 0f ? -accelTiltAngle : 0f;
         currentAccelPitch = Mathf.MoveTowards(currentAccelPitch, targetAccelPitch, accelTiltSpeed * Time.deltaTime);

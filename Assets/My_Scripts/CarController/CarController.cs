@@ -553,7 +553,7 @@ public partial class CarController : MonoBehaviour
     void Start()
     {
         QualitySettings.vSyncCount = 1;
-        Application.targetFrameRate = 60;
+        Application.targetFrameRate = 120;
 
         if (roadSpawner == null)
             roadSpawner = FindAnyObjectByType<RoadSpawner>();

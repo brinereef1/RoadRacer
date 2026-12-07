@@ -25,6 +25,7 @@ public class ScoreManager : MonoBehaviour
         public BoxCollider box;
         public int points;
         public float timer;
+        public bool countsTowardStreak = true;
     }
 
     private struct TrafficObservation
@@ -49,6 +50,9 @@ public class ScoreManager : MonoBehaviour
 
     [Header("Oncoming Traffic")]
     [Min(1f)] [SerializeField] private float oncomingClosePassMultiplier = 2f;
+
+    [Header("Clean-Pass Streak")]
+    [Min(0f)] [SerializeField] private float streakWindowSeconds = 4f;
 
     [Header("Tagged Zones (child BoxColliders under the car)")]
     [SerializeField] private BoxCollider lowScoreZoneCollider;
@@ -100,6 +104,8 @@ public class ScoreManager : MonoBehaviour
     private bool distanceStarted;
     private bool popupSetupWarningLogged;
     private int bankedPoints;
+    private int streakMultiplier;
+    private float lastCleanPassTime;
 
     public int Score { get; private set; }
     public float DistanceTravelled => distanceTravelled;
@@ -494,8 +500,20 @@ public class ScoreManager : MonoBehaviour
         if (item.box != null)
             done.Add(item.box);
 
-        AddPoints(item.points, ScoreCategory.ClosePass);
-        string popupMessage = string.Format(closePassPopupFormat, item.points);
+        int multiplier = 1;
+        if (item.countsTowardStreak)
+        {
+            streakMultiplier = Time.time - lastCleanPassTime <= streakWindowSeconds
+                ? streakMultiplier + 1
+                : 1;
+            lastCleanPassTime = Time.time;
+            multiplier = streakMultiplier;
+        }
+
+        int points = item.points * multiplier;
+        AddPoints(points, ScoreCategory.ClosePass);
+        string popupMessage = string.Format(closePassPopupFormat, points);
+        if (multiplier > 1) popupMessage += $"  {multiplier}×";
         SpawnScreenPopup(popupMessage, closePassPopupPosition);
     }
 
@@ -523,6 +541,17 @@ public class ScoreManager : MonoBehaviour
             if (pending[i].box == box)
                 pending.RemoveAt(i);
         }
+    }
+
+    public void OnTrafficContact(BoxCollider box)
+    {
+        streakMultiplier = 0;
+        CancelPendingClosePass(box);
+        done.Add(box);
+
+        // Earlier passes still pay out, but cannot restart the chain after a hit.
+        foreach (Pending pass in pending)
+            pass.countsTowardStreak = false;
     }
 
     private bool HasZone(BoxCollider box)

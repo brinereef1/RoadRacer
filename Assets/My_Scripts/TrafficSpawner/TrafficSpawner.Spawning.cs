@@ -179,7 +179,17 @@ public partial class TrafficSpawner
         if (prefab == null) return null;
 
         Queue<GameObject> pool = GetPool(prefabIndex);
-        GameObject go = pool.Count > 0 ? pool.Dequeue() : Instantiate(prefab, container);
+        GameObject go;
+        if (pool.Count > 0)
+        {
+            go = pool.Dequeue();
+        }
+        else
+        {
+            go = Instantiate(prefab, container);
+            foreach (AudioSource source in go.GetComponentsInChildren<AudioSource>(true))
+                source.volume *= AudioManager.SfxGain;
+        }
 
         TrafficLevel level = levels[levelIndex];
         bool canChange = dir > 0 && type != Archetype.Slow && level.laneChangesPerCar.y > 0;

@@ -163,7 +163,7 @@ public partial class CarController
         );
 
         if (nitroMotionBlur != null)
-            nitroMotionBlur.intensity.value = Mathf.Clamp01(currentNitroMotionBlurIntensity);
+            nitroMotionBlur.intensity.value = 0.4f * Mathf.Clamp01(currentNitroMotionBlurIntensity);
 
         if (!isBoosting && currentNitroMotionBlurIntensity <= 0.001f)
         {

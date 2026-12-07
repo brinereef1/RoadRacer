@@ -206,6 +206,7 @@ public class CollisionHandler : MonoBehaviour
             bool contact = overlapsNow || SweptVehicleContact(tb.box, p, t, tb.speed, out _);
             if (contact)
             {
+                if (scoreManager != null) scoreManager.OnTrafficContact(tb.box);
                 float relativeZ = t.cz - p.cz;
                 float requiredCenterGap = p.hz + t.hz + skin;
                 float totalSeparation = Mathf.Max(0f, requiredCenterGap - relativeZ);
@@ -224,6 +225,9 @@ public class CollisionHandler : MonoBehaviour
         bool trafficWasAhead = false;
         if (!crashed && (!overlapsNow || t.cz <= p.cz))
             sweptContact = SweptVehicleContact(tb.box, p, t, tb.speed, out trafficWasAhead);
+
+        if ((overlapsNow || sweptContact) && scoreManager != null)
+            scoreManager.OnTrafficContact(tb.box);
 
         Vector3 pos = transform.position;
 
@@ -373,7 +377,6 @@ public class CollisionHandler : MonoBehaviour
 
         crashed = true;
         crashedInto = hit;
-        if (scoreManager != null) scoreManager.CancelPendingClosePass(hit);
 
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(true);

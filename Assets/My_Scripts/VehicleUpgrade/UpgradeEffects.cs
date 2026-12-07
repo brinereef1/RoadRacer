@@ -99,10 +99,14 @@ public class UpgradeEffects : MonoBehaviour
         }
 
         if (lightPulse) StartCoroutine(LightPulse(bounds));
-        if (cameraPunch && cam != null) StartCoroutine(CameraPunchRoutine(cam));
+        if (cameraPunch && cam != null)
+        {
+            if (cameraRoutine != null) StopCoroutine(cameraRoutine);
+            cameraRoutine = StartCoroutine(CameraPunchRoutine(cam));
+        }
 
         if (upgradeSound != null)
-            AudioSource.PlayClipAtPoint(upgradeSound, cam != null ? cam.transform.position : bounds.center, soundVolume);
+            AudioSource.PlayClipAtPoint(upgradeSound, cam != null ? cam.transform.position : bounds.center, soundVolume * AudioManager.SfxGain);
     }
 
     private static Bounds GetBounds(Transform vehicle)
@@ -171,22 +175,25 @@ public class UpgradeEffects : MonoBehaviour
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
-        psr.material = mat;
+        psr.sharedMaterial = mat;
         psr.sortingOrder = 10;
         return ps;
     }
 
     private void SpawnBurst(Bounds b, Material mat)
     {
-        ParticleSystem ps = CreateSystem("UpgradeBurst", b.center, mat);
+        Vector3 baseCenter = new Vector3(b.center.x, b.min.y + b.size.y * 0.12f, b.center.z);
+        ParticleSystem ps = CreateSystem("UpgradeBurst", baseCenter, mat);
+        ps.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+        float radius = Mathf.Max(0.2f, Mathf.Max(b.extents.x, b.extents.z));
 
         var main = ps.main;
         main.duration = 1f;
         main.loop = false;
         main.playOnAwake = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.1f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 9f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.1f, 0.25f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.58f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(radius * 1.3f, radius * 2.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(radius * 0.035f, radius * 0.08f);
         main.startColor = new ParticleSystem.MinMaxGradient(accentColor, highlightColor);
         main.gravityModifier = 0.25f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -199,8 +206,10 @@ public class UpgradeEffects : MonoBehaviour
 
         var shape = ps.shape;
         shape.enabled = true;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = Mathf.Max(0.2f, Mathf.Max(b.extents.x, b.extents.z) * 0.5f);
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 38f;
+        shape.radius = radius * 0.85f;
+        shape.radiusThickness = 0.12f;
 
         var color = ps.colorOverLifetime;
         color.enabled = true;
@@ -221,6 +230,7 @@ public class UpgradeEffects : MonoBehaviour
 
         var main = ps.main;
         main.duration = emitTime;
+        main.startDelay = 0.22f;
         main.loop = false;
         main.playOnAwake = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
@@ -236,8 +246,8 @@ public class UpgradeEffects : MonoBehaviour
 
         var shape = ps.shape;
         shape.enabled = true;
-        shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = b.size * 0.95f;
+        shape.shapeType = ParticleSystemShapeType.BoxShell;
+        shape.scale = b.size * 1.02f;
 
         var velocity = ps.velocityOverLifetime;
         velocity.enabled = true;
@@ -273,7 +283,7 @@ public class UpgradeEffects : MonoBehaviour
         line.positionCount = points;
         line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         line.receiveShadows = false;
-        line.material = mat;
+        line.sharedMaterial = mat;
         line.sortingOrder = 9;
 
         float maxRadius = Mathf.Max(1.5f, Mathf.Max(b.extents.x, b.extents.z) * 2.6f);
@@ -296,7 +306,7 @@ public class UpgradeEffects : MonoBehaviour
             c.a = 1f - k;
             line.startColor = c;
             line.endColor = c;
-            line.widthMultiplier = Mathf.Lerp(0.25f, 0.04f, k);
+            line.widthMultiplier = maxRadius * Mathf.Lerp(0.029f, 0.004f, k);
             yield return null;
         }
 
@@ -352,6 +362,7 @@ public class UpgradeEffects : MonoBehaviour
         }
 
         RestoreCamera();
+        cameraRoutine = null;
     }
 
     private void RestoreCamera()
@@ -465,15 +476,20 @@ public class UpgradeEffects : MonoBehaviour
 
     public void PlayBanner()
     {
-        if (bannerText == null) return;
-        if (bannerRoutine != null) StopCoroutine(bannerRoutine);
-        bannerRoutine = StartCoroutine(BannerRoutine());
+        PlayBanner(bannerString);
     }
 
-    private IEnumerator BannerRoutine()
+    public void PlayBanner(string message)
+    {
+        if (bannerText == null) return;
+        if (bannerRoutine != null) StopCoroutine(bannerRoutine);
+        bannerRoutine = StartCoroutine(BannerRoutine(message));
+    }
+
+    private IEnumerator BannerRoutine(string message)
     {
         bannerText.gameObject.SetActive(true);
-        bannerText.text = bannerString;
+        bannerText.text = message;
 
         Transform tf = bannerText.transform;
         Vector3 baseScale = Vector3.one;

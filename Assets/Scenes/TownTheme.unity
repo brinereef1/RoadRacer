@@ -67471,19 +67471,14 @@ MonoBehaviour:
   distanceInterval: 50
   distancePoints: 5
   oncomingClosePassMultiplier: 2
+  streakWindowSeconds: 4
   lowScoreZoneCollider: {fileID: 236266061}
   lowScoreTag: LowScore
-  lowScorePoints: 100
+  lowScorePoints: 50
   highScoreZoneCollider: {fileID: 1216101188}
   highScoreTag: HighScore
-  highScorePoints: 200
-  zones:
-  - label: Zone 1
-    box: {fileID: 236266061}
-    points: 100
-  - label: Zone 2
-    box: {fileID: 1216101188}
-    points: 200
+  highScorePoints: 100
+  zones: []
   logZoneSetup: 1
   scoreText: {fileID: 1090672073}
   scoreFormat: 'Score: {0}'
