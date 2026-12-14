@@ -367,7 +367,7 @@ public class ScoreManager : MonoBehaviour
                     continue;
 
                 if (high && highPasses.Add(trafficBox) && shotCamera != null)
-                    shotCamera.PlayTrafficShot(playerBody, trafficBox, CameraFollow.ShotType.Pass);
+                    shotCamera.PlayTrafficShot(playerBody, trafficBox, CameraFollow.ShotType.Pass, boxes[k].oncoming);
                 if (scored) continue;
 
                 int zonePoints = boxes[k].oncoming

@@ -165,7 +165,7 @@ public partial class TrafficSpawner
             {
                 StopRearIndicators(car);
                 car.go.SetActive(false);
-                GetPool(car.prefabIndex).Enqueue(car.go);
+                car.pool.Enqueue(car.go);
             }
             car.go = null;
             freeStates.Push(car);
@@ -175,10 +175,12 @@ public partial class TrafficSpawner
 
     private ActiveCar SpawnCar(int prefabIndex, int lane, float z, float speedUnits, Archetype type, int dir = 1)
     {
-        GameObject prefab = prefabIndex == autoPrefabIndex ? selectedAutoPrefab : trafficPrefabs[prefabIndex];
+        GameObject prefab = prefabIndex == autoPrefabIndex
+            ? autoVariants[Random.Range(0, autoVariants.Count)]
+            : trafficPrefabs[prefabIndex];
         if (prefab == null) return null;
 
-        Queue<GameObject> pool = GetPool(prefabIndex);
+        Queue<GameObject> pool = GetPool(prefab);
         GameObject go;
         if (pool.Count > 0)
         {
@@ -201,6 +203,7 @@ public partial class TrafficSpawner
         c.go = go;
         c.dir = dir;
         c.prefabIndex = prefabIndex;
+        c.pool = pool;
         c.type = type;
         c.x = carController.GetLaneCenterX(lane);
         c.z = z;
@@ -284,12 +287,12 @@ public partial class TrafficSpawner
         return prefabWeights.Length - 1;
     }
 
-    private Queue<GameObject> GetPool(int prefabIndex)
+    private Queue<GameObject> GetPool(GameObject prefab)
     {
-        if (!pools.TryGetValue(prefabIndex, out Queue<GameObject> pool))
+        if (!pools.TryGetValue(prefab, out Queue<GameObject> pool))
         {
             pool = new Queue<GameObject>();
-            pools[prefabIndex] = pool;
+            pools[prefab] = pool;
         }
         return pool;
     }

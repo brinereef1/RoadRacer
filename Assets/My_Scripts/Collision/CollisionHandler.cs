@@ -406,7 +406,7 @@ public class CollisionHandler : MonoBehaviour
 
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(true);
-        if (cameraFollow != null) cameraFollow.PlayTrafficShot(playerBox, hit, CameraFollow.ShotType.Crash);
+        if (cameraFollow != null) cameraFollow.PlayTrafficShot(playerBox, hit, CameraFollow.ShotType.Crash, headOn);
         AudioManager.Crash(Mathf.Max(1f, car.CurrentSpeedKmph));
 
         car.BeginImmediateCrashStop();

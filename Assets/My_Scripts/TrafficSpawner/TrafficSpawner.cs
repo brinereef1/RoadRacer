@@ -20,9 +20,9 @@ public partial class TrafficSpawner : MonoBehaviour
     [Header("Vehicle Frequency")]
     [SerializeField] private string frequentVehicleName = "AUTO";
     [Min(1f)] [SerializeField] private float frequentVehicleWeight = 4f;
-    [Tooltip("Traffic prefabs named exactly like the menu vehicles. The selected vehicle replaces the AUTO traffic entry.")]
+    [Tooltip("Each AUTO spawn picks a random assigned prefab. Leave empty to use the original AUTO.")]
     [SerializeField] private GameObject[] autoReplacementPrefabs;
-    private GameObject selectedAutoPrefab;
+    private readonly List<GameObject> autoVariants = new List<GameObject>();
     private int autoPrefabIndex = -1;
     [SerializeField] private Transform target;
     [SerializeField] private float spawnY = 0f;
@@ -157,6 +157,7 @@ public partial class TrafficSpawner : MonoBehaviour
         public GameObject go;
         public int dir = 1;
         public int prefabIndex;
+        public Queue<GameObject> pool;
         public Archetype type;
         public float x, z;
         public float cruise;
@@ -220,7 +221,7 @@ public partial class TrafficSpawner : MonoBehaviour
         if (replacementTurnTexture != null) Destroy(replacementTurnTexture);
     }
 
-    private readonly Dictionary<int, Queue<GameObject>> pools = new Dictionary<int, Queue<GameObject>>();
+    private readonly Dictionary<GameObject, Queue<GameObject>> pools = new Dictionary<GameObject, Queue<GameObject>>();
     private float[] prefabWeights;
     private float prefabWeightTotal;
     private string weightedForName;
@@ -289,15 +290,12 @@ public partial class TrafficSpawner : MonoBehaviour
 
         if (autoReplacementPrefabs != null)
         {
-            string selectedName = MainMenuUIManager.SelectedVehicleName;
             foreach (GameObject candidate in autoReplacementPrefabs)
-            {
-                if (candidate == null || candidate.name != selectedName) continue;
-                selectedAutoPrefab = candidate;
+                if (candidate != null) autoVariants.Add(candidate);
+
+            if (autoVariants.Count > 0)
                 autoPrefabIndex = System.Array.FindIndex(trafficPrefabs, prefab =>
                     prefab != null && string.Equals(prefab.name.Trim(), "AUTO", System.StringComparison.OrdinalIgnoreCase));
-                break;
-            }
         }
 
         container = new GameObject("TrafficCars").transform;
@@ -409,7 +407,7 @@ public partial class TrafficSpawner : MonoBehaviour
 
         StopRearIndicators(c);
         c.go.SetActive(false);
-        GetPool(c.prefabIndex).Enqueue(c.go);
+        c.pool.Enqueue(c.go);
         c.go = null;
         freeStates.Push(c);
         active.Remove(c);

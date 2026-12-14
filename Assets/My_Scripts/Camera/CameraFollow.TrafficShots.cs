@@ -23,6 +23,9 @@ public partial class CameraFollow
     private float shotSide;
     private float passLength;
     private Vector3 passSeparation;
+    private bool oncomingShot;
+    private bool nitroShot;
+    private float trafficWeight;
     private Canvas[] shotCanvases;
     private float originalScale;
     private float originalFixedStep;
@@ -31,7 +34,7 @@ public partial class CameraFollow
     private Pose drivingPose;
     private float drivingFov;
 
-    public void PlayTrafficShot(BoxCollider player, BoxCollider other, ShotType type)
+    public void PlayTrafficShot(BoxCollider player, BoxCollider other, ShotType type, bool oncoming = false)
     {
         if (!isActiveAndEnabled || cam == null || player == null || other == null || Time.timeScale <= 0f)
             return;
@@ -56,20 +59,42 @@ public partial class CameraFollow
         }
 
         shotType = type;
+        oncomingShot = oncoming;
+        nitroShot = car != null && car.IsBoosting;
+        trafficWeight = 1f;
         shotPlayer = player;
         shotTraffic = other;
         shotStart = Time.unscaledTime;
         passSeparation = other.transform.TransformPoint(other.center) - player.transform.TransformPoint(player.center);
         shotSide = Mathf.Sign(passSeparation.x);
         passLength = Mathf.Max(0.6f, Mathf.Abs(player.size.z * player.transform.lossyScale.z) * 0.5f);
-        if (type != ShotType.Pass) SetShotSpeed(slowMotionSpeed);
+        SetShotSpeed(ShotRate(0f));
     }
 
     private void SetShotSpeed(float rate)
     {
+        if (Mathf.Approximately(Time.timeScale, originalScale * rate)) return;
         Time.timeScale = originalScale * rate;
         Time.fixedDeltaTime = originalFixedStep * rate;
         AudioManager.SetPlaybackRate(rate);
+    }
+
+    private static float Ease(float start, float end, float t)
+    {
+        return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, t));
+    }
+
+    private float ShotRate(float t)
+    {
+        // Stretch the instant of contact, then let the action catch up as the camera pulls back.
+        float rate = slowMotionSpeed;
+        if (shotType == ShotType.Crash)
+            rate *= Mathf.Lerp(0.38f, 1f, Ease(0.32f, 0.75f, t));
+        else if (shotType == ShotType.Pass)
+            rate *= Mathf.Lerp(oncomingShot ? 0.25f : 0.55f, 1f, Ease(0.18f, 0.58f, t));
+
+        float release = Ease(shotType == ShotType.Pass ? 0.72f : 0.86f, 1f, t);
+        return Mathf.Lerp(rate, 1f, release);
     }
 
     // Keep normal follow smoothing, gear kicks and FOV independent of the shot.
@@ -85,7 +110,7 @@ public partial class CameraFollow
     {
         bool crash = shotType == ShotType.Crash;
         float t = (Time.unscaledTime - shotStart) / (crash ? crashDuration : passDuration);
-        if (t >= 1f || shotPlayer == null || shotTraffic == null || !shotTraffic.gameObject.activeInHierarchy)
+        if (t >= 1f || shotPlayer == null)
         {
             EndTrafficShot();
             return;
@@ -95,59 +120,88 @@ public partial class CameraFollow
         drivingFov = cam.fieldOfView;
         drivingPoseSaved = true;
 
-        float arc = Mathf.SmoothStep(0f, 1f, t);
-        Vector3 focus;
-        Vector3 offset;
-        if (crash)
+        Vector3 center = shotPlayer.transform.TransformPoint(shotPlayer.center);
+        TrackTraffic(center);
+        if (crash) FrameImpact(center, t);
+        else FramePass(center, t);
+        SetShotSpeed(ShotRate(t));
+    }
+
+    private void TrackTraffic(Vector3 center)
+    {
+        // A pooled vehicle may reappear far ahead before the camera finishes its move.
+        if (shotTraffic != null && shotTraffic.gameObject.activeInHierarchy)
         {
-            // Orbit the contact seam, with a short recoil at impact.
-            Bounds body = shotPlayer.bounds;
-            Bounds other = shotTraffic.bounds;
-            Vector3 separation = other.center - body.center;
-            float length = Mathf.Max(0.6f, body.extents.z);
-            focus = body.center;
-            focus.z = (body.max.z + other.min.z) * 0.5f;
-            focus.x += separation.x * 0.5f;
-            float gap = Mathf.Max(0f, other.min.z - body.max.z);
-            float radius = length * 2.65f + gap * 0.55f + Mathf.Abs(separation.x) * 0.25f;
-            float angle = Mathf.Lerp(-32f, 24f, arc) * Mathf.Deg2Rad;
-            float recoil = Mathf.Sin(t * 42f) * Mathf.Exp(-12f * t);
-            offset = new Vector3(-shotSide * Mathf.Cos(angle), -0.15f + arc * 0.48f, Mathf.Sin(angle))
-                     * (radius + length * 0.12f * recoil);
-        }
-        else
-        {
-            // Follow the rendered player exactly. Dampen only the relative movement
-            // so the camera never falls behind when the simulation speeds back up.
-            Vector3 center = shotPlayer.transform.TransformPoint(shotPlayer.center);
-            Vector3 otherCenter = shotTraffic.transform.TransformPoint(shotTraffic.center);
-            float follow = 1f - Mathf.Exp(-22f * Time.unscaledDeltaTime);
-            passSeparation = Vector3.Lerp(passSeparation, otherCenter - center, follow);
-            focus = center;
-            focus.x += Mathf.Clamp(passSeparation.x * 0.5f, -passLength, passLength);
-            focus.z += Mathf.Clamp(passSeparation.z * 0.35f, -passLength, passLength);
-            offset = new Vector3(shotSide * Mathf.Lerp(-0.65f, 0.35f, arc),
-                Mathf.Lerp(-0.24f, 0.38f, arc), Mathf.Lerp(-3.1f, -2.55f, arc)) * passLength;
-            offset.z -= focus.z - center.z;
+            Vector3 separation = shotTraffic.transform.TransformPoint(shotTraffic.center) - center;
+            if (Mathf.Abs(separation.z - passSeparation.z) < 25f)
+            {
+                float follow = 1f - Mathf.Exp(-24f * Time.unscaledDeltaTime);
+                passSeparation = Vector3.Lerp(passSeparation, separation, follow);
+                return;
+            }
         }
 
-        Quaternion rotation = Quaternion.LookRotation(-offset) *
-                              Quaternion.Euler(0f, 0f, shotSide * Mathf.Lerp(6f, -2f, arc));
-        bool pass = shotType == ShotType.Pass;
-        float release = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(pass ? 0.68f : 0.86f, 1f, t));
-        float blend = 1f;
-        if (pass)
+        shotTraffic = null;
+        trafficWeight = Mathf.MoveTowards(trafficWeight, 0f, Time.unscaledDeltaTime * 6f);
+    }
+
+    private void FramePass(Vector3 center, float t)
+    {
+        bool bump = shotType == ShotType.Bump;
+        float sweep = Ease(0.1f, 0.82f, t);
+        float dive = Mathf.Sin(Mathf.PI * sweep);
+        float separation = Mathf.Abs(passSeparation.z) / passLength;
+        float track = trafficWeight * (1f - Ease(1.5f, 5f, separation)) * (1f - sweep);
+        Vector3 focus = center;
+        focus.x += Mathf.Clamp(passSeparation.x * 0.48f, -passLength, passLength) * track;
+        focus.z += Mathf.Clamp(passSeparation.z * 0.32f, -passLength, passLength) * track;
+
+        // Start behind the gap, drop to wheel height, then arc around the clear rear quarter.
+        float angle = Mathf.Lerp(0f, oncomingShot ? 43f : 34f, sweep) * Mathf.Deg2Rad;
+        float radius = passLength * (3.35f - 0.85f * dive + 0.28f * sweep);
+        float height = passLength * (0.22f - 0.54f * dive + 0.4f * sweep);
+        Vector3 position = center + new Vector3(-shotSide * Mathf.Sin(angle) * radius,
+            height, -Mathf.Cos(angle) * radius);
+        float roll = shotSide * (Mathf.Lerp(5f, -4f, sweep) + 4f * dive);
+        float fov = 54f + (nitroShot ? 13f : 7f) * dive - 6f * sweep;
+        if (bump)
         {
-            // A straight dolly from an interior view would travel through the vehicle.
-            if (view == CamView.Follow || view == CamView.StaticCenter)
-                blend = Mathf.SmoothStep(0f, 1f, t / 0.23f) * (1f - release);
-            float entry = Mathf.SmoothStep(0f, 1f, t / 0.08f);
-            release = Mathf.Max(1f - entry, release);
+            float kick = Mathf.Sin(40f * t) * Mathf.Exp(-14f * t);
+            position.y += passLength * 0.12f * kick;
+            roll += 5f * kick;
         }
-        transform.SetPositionAndRotation(Vector3.Lerp(drivingPose.position, focus + offset, blend),
+
+        // Keep the lens outside the vehicle when switching from hood or cockpit.
+        float blend = 1f;
+        if (view == CamView.Follow || view == CamView.StaticCenter)
+            blend = Ease(0f, 0.19f, t) * (1f - Ease(0.7f, 1f, t));
+        SetShotPose(position, focus, roll, fov, blend);
+    }
+
+    private void FrameImpact(Vector3 center, float t)
+    {
+        // The first beat stays tight on the contact point. Rise above both vehicles as they separate.
+        float rise = Ease(0.24f, 0.96f, t);
+        float arc = 0.35f * t + 0.65f * Ease(0f, 1f, t);
+        float recoil = Mathf.Sin(52f * t) * Mathf.Exp(-15f * t) * (nitroShot ? 1.5f : 1f);
+        Vector3 focus = center + passSeparation * (0.5f * trafficWeight);
+        float angle = Mathf.Lerp(-38f, oncomingShot ? 48f : 28f, arc) * Mathf.Deg2Rad;
+        float spread = Mathf.Max(0f, passSeparation.magnitude - 2f * passLength);
+        float radius = passLength * (2.45f + 1.05f * rise + 0.18f * recoil) + spread * 0.55f;
+        float height = passLength * Mathf.Lerp(-0.28f, oncomingShot ? 2.7f : 1.85f, rise);
+        Vector3 position = focus + new Vector3(-shotSide * Mathf.Cos(angle) * radius,
+            height, Mathf.Sin(angle) * radius);
+        float roll = shotSide * (Mathf.Lerp(9f, -3f, arc) + 4f * recoil);
+        float fov = Mathf.Lerp(59f, 48f, rise) + 5f * recoil;
+        SetShotPose(position, focus, roll, fov, 1f);
+    }
+
+    private void SetShotPose(Vector3 position, Vector3 focus, float roll, float fov, float blend)
+    {
+        Quaternion rotation = Quaternion.LookRotation(focus - position) * Quaternion.Euler(0f, 0f, roll);
+        transform.SetPositionAndRotation(Vector3.Lerp(drivingPose.position, position, blend),
             Quaternion.Slerp(drivingPose.rotation, rotation, blend));
-        cam.fieldOfView = Mathf.Lerp(drivingFov, Mathf.Lerp(52f, 44f, arc), blend);
-        SetShotSpeed(Mathf.Lerp(slowMotionSpeed, 1f, release));
+        cam.fieldOfView = Mathf.Lerp(drivingFov, fov, blend);
     }
 
     public void EndTrafficShot()
