@@ -14,6 +14,36 @@ public class AudioManager : MonoBehaviour
         [Range(0f, 0.3f)] public float pitchVariation = 0.03f;
     }
 
+    // Store the latest unscaled pitch, including changes made during the shot.
+    private static readonly Dictionary<AudioSource, float> normalPitch = new Dictionary<AudioSource, float>();
+    private static float playbackRate = 1f;
+
+    public static void CacheSceneSources()
+    {
+        normalPitch.Clear();
+        foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsInactive.Include))
+            normalPitch[source] = source.pitch;
+    }
+
+    public static void SetPlaybackRate(float rate)
+    {
+        if (playbackRate == rate) return;
+        playbackRate = rate;
+        foreach (var entry in normalPitch)
+            if (entry.Key != null) entry.Key.pitch = entry.Value * rate;
+    }
+
+    public static void EndSlowMotion()
+    {
+        SetPlaybackRate(1f);
+    }
+
+    public static void SetSourcePitch(AudioSource source, float pitch)
+    {
+        normalPitch[source] = pitch;
+        source.pitch = pitch * playbackRate;
+    }
+
     public static AudioManager Instance { get; private set; }
 
     [Header("Mix")]
@@ -465,7 +495,7 @@ public class AudioManager : MonoBehaviour
             }
 
             engineLoopSource.volume = volume;
-            engineLoopSource.pitch = enginePitch;
+            SetSourcePitch(engineLoopSource, enginePitch);
         }
         else if (engineLoopSource.isPlaying)
         {
@@ -540,7 +570,7 @@ public class AudioManager : MonoBehaviour
             }
 
             nitroLoopSource.volume = volume;
-            nitroLoopSource.pitch = Mathf.Lerp(0.9f, 1.12f, level);
+            SetSourcePitch(nitroLoopSource, Mathf.Lerp(0.9f, 1.12f, level));
         }
         else if (!nitroActive && nitroLoopSource.isPlaying)
         {
@@ -597,7 +627,7 @@ public class AudioManager : MonoBehaviour
         source.outputAudioMixerGroup = group;
         source.clip = sfx.clip;
         source.volume = Mathf.Clamp01(sfx.volume * volumeScale * category * masterVolume * SfxGain);
-        source.pitch = 1f + Random.Range(-sfx.pitchVariation, sfx.pitchVariation);
+        SetSourcePitch(source, 1f + Random.Range(-sfx.pitchVariation, sfx.pitchVariation));
         source.Play();
     }
 
@@ -622,7 +652,7 @@ public class AudioManager : MonoBehaviour
         s.ignoreListenerPause = ignorePause;
         s.clip = sfx.clip;
         s.volume = Mathf.Clamp01(sfx.volume * volumeScale * category * masterVolume * SfxGain);
-        s.pitch = pitchScale * (1f + Random.Range(-sfx.pitchVariation, sfx.pitchVariation));
+        SetSourcePitch(s, pitchScale * (1f + Random.Range(-sfx.pitchVariation, sfx.pitchVariation)));
         s.Play();
     }
 }

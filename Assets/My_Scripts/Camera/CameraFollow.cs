@@ -3,7 +3,8 @@ using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.UI;
 
-public class CameraFollow : MonoBehaviour
+[DefaultExecutionOrder(100)]
+public partial class CameraFollow : MonoBehaviour
 {
     public enum CamView
     {
@@ -284,13 +285,16 @@ public class CameraFollow : MonoBehaviour
 
         if (enableSpeedStreaks)
             CreateSpeedStreaks();
+
+        shotCanvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include);
+        AudioManager.CacheSceneSources();
     }
 
     private void SyncCockpit()
     {
         if (car == null) return;
 
-        bool inside = view == CamView.Inside;
+        bool inside = view == CamView.Inside && !ShotActive;
         if (car.CockpitView != inside) car.SetCockpitView(inside);
     }
 
@@ -311,6 +315,7 @@ public class CameraFollow : MonoBehaviour
 
     void OnDisable()
     {
+        EndTrafficShot();
         RemoveKick();
         kick = 0f;
         kickVelocity = 0f;
@@ -573,6 +578,7 @@ public class CameraFollow : MonoBehaviour
 
     void LateUpdate()
     {
+        RestoreDrivingPose();
         SyncCockpit();
         RemoveKick();
 
@@ -604,6 +610,7 @@ public class CameraFollow : MonoBehaviour
         }
 
         ApplyKick();
+        if (ShotActive) UpdateTrafficShot();
     }
 
     private void GetDesiredTransform(out Vector3 pos, out Quaternion rot)

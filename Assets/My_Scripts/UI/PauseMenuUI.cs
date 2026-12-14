@@ -30,6 +30,7 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private bool pauseAudio = true;
 
     private bool isPaused;
+    private CameraFollow shotCamera;
     private float previousTimeScale;
     private bool audioWasPaused;
     private bool leaving;
@@ -38,6 +39,7 @@ public class PauseMenuUI : MonoBehaviour
 
     private void Awake()
     {
+        shotCamera = FindAnyObjectByType<CameraFollow>();
         if (car == null) car = FindAnyObjectByType<CarController>();
         if (score == null) score = FindAnyObjectByType<ScoreManager>();
 
@@ -79,6 +81,7 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (isPaused || leaving || Time.timeScale <= 0f) return;
         if (car != null && car.IsCrashed) return;
+        if (shotCamera != null) shotCamera.EndTrafficShot();
 
         isPaused = true;
         previousTimeScale = Time.timeScale;

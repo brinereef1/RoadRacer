@@ -89,6 +89,9 @@ public class ScoreManager : MonoBehaviour
     private readonly List<ScoreZone> allZones = new List<ScoreZone>();
     private readonly List<Pending> pending = new List<Pending>();
     private readonly HashSet<BoxCollider> done = new HashSet<BoxCollider>();
+    private readonly HashSet<BoxCollider> highPasses = new HashSet<BoxCollider>();
+    private CameraFollow shotCamera;
+    private BoxCollider playerBody;
     private readonly Dictionary<BoxCollider, TrafficObservation> trafficObservations =
         new Dictionary<BoxCollider, TrafficObservation>();
     private readonly Dictionary<BoxCollider, CollisionHandler.Rect2> previousTrafficRects =
@@ -123,6 +126,8 @@ public class ScoreManager : MonoBehaviour
         if (car == null) car = FindAnyObjectByType<CarController>();
         if (traffic == null) traffic = FindAnyObjectByType<TrafficSpawner>();
         ResolvePopupReferences();
+        shotCamera = FindAnyObjectByType<CameraFollow>();
+        if (car != null) playerBody = car.GetComponent<BoxCollider>();
 
         RefreshZones();
         RefreshText();
@@ -268,6 +273,7 @@ public class ScoreManager : MonoBehaviour
         HandlePooledTrafficReuse();
 
         if (done.Count > 0) done.RemoveWhere(Gone);
+        if (highPasses.Count > 0) highPasses.RemoveWhere(Gone);
         pending.RemoveAll(PendingGone);
         PruneInactiveZones();
 
@@ -295,6 +301,7 @@ public class ScoreManager : MonoBehaviour
                 {
                     ResolvePendingForBox(box);
                     done.Remove(box);
+                    highPasses.Remove(box);
                 }
                 else if (remembered)
                 {
@@ -337,6 +344,8 @@ public class ScoreManager : MonoBehaviour
             if (zone == null || !IsUsableBox(zone.box) || zone.points <= 0) continue;
 
             CollisionHandler.Rect2 zoneRect = CollisionHandler.GetRect(zone.box);
+            bool high = zone.box == highScoreZoneCollider || zone.box.gameObject.tag == highScoreTag ||
+                        zone.box.gameObject.name == "HighScore";
             CollisionHandler.Rect2 previousZoneRect = previousZoneRects.TryGetValue(zone.box, out var oldZoneRect)
                 ? oldZoneRect
                 : zoneRect;
@@ -344,7 +353,9 @@ public class ScoreManager : MonoBehaviour
             for (int k = 0; k < boxes.Count; k++)
             {
                 BoxCollider trafficBox = boxes[k].box;
-                if (!IsUsableBox(trafficBox) || done.Contains(trafficBox)) continue;
+                if (!IsUsableBox(trafficBox)) continue;
+                bool scored = done.Contains(trafficBox);
+                if (scored && (!high || highPasses.Contains(trafficBox))) continue;
 
                 CollisionHandler.Rect2 trafficRect = CollisionHandler.GetRect(trafficBox);
                 CollisionHandler.Rect2 previousTrafficRect = previousTrafficRects.TryGetValue(trafficBox, out var oldTrafficRect)
@@ -354,6 +365,10 @@ public class ScoreManager : MonoBehaviour
                 if (!RectsOverlap(zoneRect, trafficRect) &&
                     !SweptRectsOverlap(previousZoneRect, zoneRect, previousTrafficRect, trafficRect))
                     continue;
+
+                if (high && highPasses.Add(trafficBox) && shotCamera != null)
+                    shotCamera.PlayTrafficShot(playerBody, trafficBox, CameraFollow.ShotType.Pass);
+                if (scored) continue;
 
                 int zonePoints = boxes[k].oncoming
                     ? Mathf.RoundToInt(zone.points * oncomingClosePassMultiplier)
@@ -548,6 +563,7 @@ public class ScoreManager : MonoBehaviour
         streakMultiplier = 0;
         CancelPendingClosePass(box);
         done.Add(box);
+        highPasses.Add(box);
 
         // Earlier passes still pay out, but cannot restart the chain after a hit.
         foreach (Pending pass in pending)

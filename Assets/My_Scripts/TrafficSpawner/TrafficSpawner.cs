@@ -184,9 +184,8 @@ public partial class TrafficSpawner : MonoBehaviour
         public float yieldTimer;
         public bool crashed;
         public BoxCollider box;
-        public float joltAmp;
+        public Vector3 joltAngles;
         public float joltTime;
-        public float joltSign;
         public float crashDecel;
         public RearLampVisual rearLeftIndicator;
         public RearLampVisual rearRightIndicator;
@@ -335,14 +334,20 @@ public partial class TrafficSpawner : MonoBehaviour
 
     public void BumpCar(BoxCollider hit, float pushSpeed)
     {
+        BumpCar(hit, pushSpeed, new Vector3(JoltPitch, Random.value < 0.5f ? -JoltYaw : JoltYaw, 0f));
+    }
+
+    public void BumpCar(BoxCollider hit, float pushSpeed, Vector3 angles)
+    {
         ActiveCar c = FindCar(hit.transform);
         if (c == null) return;
 
         c.speed += pushSpeed;
-        c.joltAmp = 1f;
+        c.joltAngles = angles;
         c.joltTime = 0f;
-        c.joltSign = Random.value < 0.5f ? -1f : 1f;
     }
+
+    public Transform GetVehicleRoot(BoxCollider hit) => FindCar(hit.transform)?.go.transform;
 
     public void OnPlayerCrash(BoxCollider hit, float decel, bool stopImmediately = false, float forwardSeparation = 0f)
     {
@@ -353,6 +358,7 @@ public partial class TrafficSpawner : MonoBehaviour
         if (c == null) return;
 
         c.crashed = true;
+        c.joltAngles = Vector3.zero;
         c.crashDecel = stopImmediately ? 0f : decel;
         StopRearIndicators(c);
 
@@ -447,7 +453,8 @@ public partial class TrafficSpawner : MonoBehaviour
         {
             ActiveCar c = active[i];
             if (c.go == null) continue;
-            if (playerCrashed && !c.crashed) continue;
+            // CollisionHandler animates both locked vehicles from their contact poses.
+            if (playerCrashed && (!c.crashed || c.crashDecel == 0f)) continue;
             UpdateSpeed(c, dt);
             UpdateLaneChange(c, dt);
             UpdateRearIndicatorBlink(c, dt);
@@ -457,7 +464,7 @@ public partial class TrafficSpawner : MonoBehaviour
         {
             ActiveCar c = active[i];
             if (c.go == null) continue;
-            if (playerCrashed && !c.crashed) continue;
+            if (playerCrashed && (!c.crashed || c.crashDecel == 0f)) continue;
             c.z += c.dir * c.speed * dt;
             ApplyTransform(c);
         }
@@ -547,23 +554,24 @@ public partial class TrafficSpawner : MonoBehaviour
             yaw += c.signalDir * signalYaw * (0.5f + 0.5f * Mathf.Sin(Time.time * 22f));
         }
 
-        float pitch = 0f;
-        if (c.joltAmp > 0f)
+        Vector3 angles = new Vector3(0f, yaw, 0f);
+        if (c.joltAngles != Vector3.zero)
         {
             c.joltTime += Time.deltaTime;
-            float env = Mathf.Exp(-5f * c.joltTime) * c.joltAmp;
+            float env = Mathf.Exp(-5f * c.joltTime);
             if (env < 0.01f)
             {
-                c.joltAmp = 0f;
+                c.joltAngles = Vector3.zero;
             }
             else
             {
-                pitch = env * JoltPitch * Mathf.Sin(c.joltTime * 22f);
-                yaw += env * JoltYaw * c.joltSign * Mathf.Sin(c.joltTime * 15f);
+                angles.x += env * c.joltAngles.x * Mathf.Sin(c.joltTime * 22f);
+                angles.y += env * c.joltAngles.y * Mathf.Sin(c.joltTime * 15f);
+                angles.z += env * c.joltAngles.z * Mathf.Sin(c.joltTime * 18f);
             }
         }
 
-        c.go.transform.SetPositionAndRotation(new Vector3(c.x, spawnY, c.z), Quaternion.Euler(pitch, yaw, 0f));
+        c.go.transform.SetPositionAndRotation(new Vector3(c.x, spawnY, c.z), Quaternion.Euler(angles));
         FaceReplacementTurnGlows(c);
     }
 

@@ -5547,7 +5547,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 4, z: 4}
-  m_LocalScale: {x: 2, y: 2, z: 2}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1203863663}
@@ -23475,6 +23475,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fda2d26767dc7a24dba7fb7c84b9ede2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  passDuration: 2
+  crashDuration: 4
+  slowMotionSpeed: 0.3
   target: {fileID: 0}
   switchKey: 99
   view: 0
@@ -49216,16 +49219,7 @@ MonoBehaviour:
   sideYaw: 3
   sideImpactCooldown: 0.5
   trafficStopDecel: 15
-  cameraHoldTime: 0.2
-  cameraStopTime: 2
-  maxShakeAngle: 3
-  maxShakeOffset: 0.5
-  shakeFrequency: 5
-  traumaDecay: 0.45
-  slideRumble: 0.3
-  cameraToStaticTime: 0.01
-  fadeStartSpeedFraction: 0.2
-  maxCinematicTime: 2
+  nitrousImpactMultiplier: 1.4
   blinkCount: 4
   blinkInterval: 0.15
   extraImmunityTime: 0.5

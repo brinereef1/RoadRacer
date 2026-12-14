@@ -188,7 +188,10 @@ public partial class TrafficSpawner
         {
             go = Instantiate(prefab, container);
             foreach (AudioSource source in go.GetComponentsInChildren<AudioSource>(true))
+            {
                 source.volume *= AudioManager.SfxGain;
+                AudioManager.SetSourcePitch(source, source.pitch);
+            }
         }
 
         TrafficLevel level = levels[levelIndex];
@@ -217,7 +220,7 @@ public partial class TrafficSpawner
         c.yieldMode = YieldMode.None;
         c.yieldTimer = 0f;
         c.crashed = false;
-        c.joltAmp = 0f;
+        c.joltAngles = Vector3.zero;
         c.box = go.GetComponentInChildren<BoxCollider>(true);
         CacheRearIndicators(c, go);
         c.aggressive = canChange && Random.value < level.cutInChance;

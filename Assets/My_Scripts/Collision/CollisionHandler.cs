@@ -37,18 +37,7 @@ public class CollisionHandler : MonoBehaviour
 
     [Header("Rear Hit (Game Over)")]
     [SerializeField] private float trafficStopDecel = 30f;
-
-    [Header("Camera Cinematic")]
-    [SerializeField] private float cameraHoldTime = 0.9f;
-    [SerializeField] private float cameraStopTime = 1.8f;
-    [SerializeField] private float maxShakeAngle = 6f;
-    [SerializeField] private float maxShakeOffset = 0.5f;
-    [SerializeField] private float shakeFrequency = 18f;
-    [SerializeField] private float traumaDecay = 0.45f;
-    [Range(0f, 0.6f)] [SerializeField] private float slideRumble = 0.3f;
-    [Min(0.01f)] [SerializeField] private float cameraToStaticTime = 0.7f;
-    [Range(0.02f, 0.6f)] [SerializeField] private float fadeStartSpeedFraction = 0.2f;
-    [SerializeField] private float maxCinematicTime = 8f;
+    [Range(1f, 2f)] [SerializeField] private float nitrousImpactMultiplier = 1.4f;
 
     [Header("Resume After Crash")]
     [Min(1)] [SerializeField] private int blinkCount = 4;
@@ -69,26 +58,19 @@ public class CollisionHandler : MonoBehaviour
     private readonly Dictionary<BoxCollider, Rect2> previousTrafficRects = new Dictionary<BoxCollider, Rect2>();
     private Rect2 previousPlayerRect;
     private bool hasPreviousCollisionFrame;
-    private Transform camTf;
     private bool crashed;
-    private bool cinematic;
+    private readonly HashSet<BoxCollider> touching = new HashSet<BoxCollider>();
     private float lastRearContact = -10f;
     private float nextSideImpact;
-    private Vector3 camVelocity;
-    private Vector3 camVelocityRef;
-    private Vector3 basePos;
-    private Quaternion baseRot;
-    private float trauma;
-    private float shakeTime;
-    private float cinematicTimer;
-    private float startSpeedKmph;
     private BoxCollider crashedInto;
+    private Transform struckVehicle;
+    private Pose playerAtImpact;
+    private Pose trafficAtImpact;
+    private float impactStart;
+    private float impactStrength;
+    private float impactOffset;
+    private bool headOn;
     private float immuneUntil;
-    private bool movingToStatic;
-    private float transitionT;
-    private Vector3 transitionFromPos;
-    private Quaternion transitionFromRot;
-    private float pushSpeed;
 
     private void Start()
     {
@@ -117,8 +99,6 @@ public class CollisionHandler : MonoBehaviour
                            "are intentionally ignored for crash detection.", this);
         }
 
-        if (cameraFollow != null) camTf = cameraFollow.transform;
-        else if (Camera.main != null) camTf = Camera.main.transform;
 
         if (gameOverUI == null) gameOverUI = FindAnyObjectByType<GameOverUI>(FindObjectsInactive.Include);
 
@@ -128,6 +108,12 @@ public class CollisionHandler : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (Time.timeScale <= 0f) return;
+        if (crashed)
+        {
+            AnimateCrash();
+            return;
+        }
         if (car != null && playerBox != null && traffic != null)
         {
             traffic.GetTrafficBoxes(boxes);
@@ -166,8 +152,6 @@ public class CollisionHandler : MonoBehaviour
                     for (int i = 0; i < stale.Count; i++) previousTrafficRects.Remove(stale[i]);
             }
         }
-
-        if (cinematic) UpdateCinematic();
     }
 
     private bool IsClosePassZoneCollider(BoxCollider box)
@@ -216,7 +200,7 @@ public class CollisionHandler : MonoBehaviour
                 playerPosition.z -= halfSeparation;
                 transform.position = playerPosition;
 
-                BeginCrash(tb.box, halfSeparation);
+                BeginCrash(tb, halfSeparation);
             }
             return;
         }
@@ -226,8 +210,18 @@ public class CollisionHandler : MonoBehaviour
         if (!crashed && (!overlapsNow || t.cz <= p.cz))
             sweptContact = SweptVehicleContact(tb.box, p, t, tb.speed, out trafficWasAhead);
 
-        if ((overlapsNow || sweptContact) && scoreManager != null)
-            scoreManager.OnTrafficContact(tb.box);
+        bool newContact = false;
+        if (overlapsNow || sweptContact)
+        {
+            if (scoreManager != null) scoreManager.OnTrafficContact(tb.box);
+            newContact = touching.Add(tb.box);
+            if (newContact && cameraFollow != null)
+                cameraFollow.PlayTrafficShot(playerBox, tb.box, CameraFollow.ShotType.Bump);
+        }
+        else if (ox < -skin * 2f || oz < -skin * 2f)
+        {
+            touching.Remove(tb.box);
+        }
 
         Vector3 pos = transform.position;
 
@@ -248,6 +242,7 @@ public class CollisionHandler : MonoBehaviour
                 float moveForward = Mathf.Max(0f, requiredCenterGap + relativeZ);
                 pos.z += moveForward;
                 transform.position = pos;
+                if (newContact) ReactToRearHit(tb);
             }
             return;
         }
@@ -266,6 +261,7 @@ public class CollisionHandler : MonoBehaviour
             {
                 pos.z += oz + skin;
                 transform.position = pos;
+                if (newContact) ReactToRearHit(tb);
             }
             return;
         }
@@ -279,9 +275,26 @@ public class CollisionHandler : MonoBehaviour
         if (Time.time >= nextSideImpact)
         {
             nextSideImpact = Time.time + sideImpactCooldown;
-            car.SideImpact(dir, sideShoveSpeed, sideLockTime, sideRoll, sideYaw);
+            float strength = ImpactStrength(tb);
+            car.SideImpact(dir, sideShoveSpeed * strength, sideLockTime, sideRoll * strength, sideYaw * strength);
+            traffic.BumpCar(tb.box, 0f, new Vector3(0f, -dir * sideYaw, -dir * sideRoll) * strength);
             AudioManager.Hit(0.45f);
         }
+    }
+
+    private float ImpactStrength(TrafficSpawner.TrafficBox other)
+    {
+        float playerSpeed = car.CurrentSpeedKmph / 3.6f;
+        float closingSpeed = other.oncoming ? playerSpeed + other.speed : Mathf.Abs(playerSpeed - other.speed);
+        float strength = Mathf.Lerp(0.45f, 1.25f, Mathf.Clamp01(closingSpeed / 45f));
+        return car.IsBoosting ? strength * nitrousImpactMultiplier : strength;
+    }
+
+    private void ReactToRearHit(TrafficSpawner.TrafficBox other)
+    {
+        float pitch = bumpPitch * ImpactStrength(other);
+        car.Impact(-pitch, 0f, 0f);
+        traffic.BumpCar(other.box, 0f, new Vector3(pitch, 0f, 0f));
     }
 
     private void HandleFrontHit(TrafficSpawner.TrafficBox tb)
@@ -296,15 +309,16 @@ public class CollisionHandler : MonoBehaviour
         bool crash = car.CurrentSpeedKmph > limit;
         if (crash)
         {
-            BeginCrash(tb.box);
+            BeginCrash(tb);
         }
         else
         {
             AudioManager.Hit(Mathf.Clamp01(car.CurrentSpeedKmph / Mathf.Max(1f, limit)));
 
+            float strength = ImpactStrength(tb);
             car.ScaleSpeed(bumpSpeedFactor);
-            car.Impact(bumpPitch, 0f, 0f);
-            traffic.BumpCar(tb.box, bumpPushSpeed);
+            car.Impact(bumpPitch * strength, 0f, 0f);
+            traffic.BumpCar(tb.box, bumpPushSpeed, new Vector3(-bumpPitch * strength, 0f, 0f));
         }
 
         car.LimitSpeed(tb.speed * 3.6f);
@@ -371,50 +385,63 @@ public class CollisionHandler : MonoBehaviour
         return tMin <= tMax;
     }
 
-    private void BeginCrash(BoxCollider hit, float trafficForwardSeparation = 0f)
+    private void BeginCrash(TrafficSpawner.TrafficBox other, float trafficForwardSeparation = 0f)
     {
+        BoxCollider hit = other.box;
         if (crashed || hit == null) return;
+
+        headOn = other.oncoming;
+        impactStrength = ImpactStrength(other);
+        Rect2 body = GetRect(playerBox);
+        Rect2 target = GetRect(hit);
+        impactOffset = Mathf.Clamp((target.cx - body.cx) / Mathf.Max(0.01f, body.hx + target.hx), -1f, 1f);
+        impactStart = Time.time;
+        playerAtImpact = new Pose(transform.position, transform.rotation);
+        struckVehicle = traffic.GetVehicleRoot(hit);
+        if (struckVehicle != null)
+            trafficAtImpact = new Pose(struckVehicle.position + Vector3.forward * trafficForwardSeparation, struckVehicle.rotation);
 
         crashed = true;
         crashedInto = hit;
 
         if (shatterGlassImage != null)
             shatterGlassImage.SetActive(true);
-        startSpeedKmph = Mathf.Max(1f, car.CurrentSpeedKmph);
-
-        AudioManager.Crash(startSpeedKmph);
-
-        float speed = car.CurrentSpeedKmph / 3.6f;
+        if (cameraFollow != null) cameraFollow.PlayTrafficShot(playerBox, hit, CameraFollow.ShotType.Crash);
+        AudioManager.Crash(Mathf.Max(1f, car.CurrentSpeedKmph));
 
         car.BeginImmediateCrashStop();
         traffic.OnPlayerCrash(hit, trafficStopDecel, true, trafficForwardSeparation);
 
-        if (camTf != null)
-        {
-            if (cameraFollow != null) cameraFollow.enabled = false;
-            car.SetCockpitView(false);
-
-            pushSpeed = speed;
-            camVelocity = Vector3.zero;
-            camVelocityRef = Vector3.zero;
-            trauma = 0f;
-            cinematic = true;
-
-            if (cameraFollow != null && !cameraFollow.IsStaticView)
-            {
-                movingToStatic = true;
-                transitionT = 0f;
-                transitionFromPos = camTf.position;
-                transitionFromRot = camTf.rotation;
-            }
-            else
-            {
-                BeginPush(camTf.position, camTf.rotation);
-            }
-        }
-
-        cinematicTimer = 0f;
         StartCoroutine(GameOverRoutine());
+    }
+
+    private void AnimateCrash()
+    {
+        // Scaled seconds keep suspension movement and skid in sync with the slow-motion shot.
+        float elapsed = Time.time - impactStart;
+        float t = Mathf.Clamp01(elapsed / 0.34f);
+        float slide = (1f - Mathf.Pow(1f - t, 3f)) * impactStrength;
+        float bounce = Mathf.Sin(elapsed * 33f) * Mathf.Exp(-10f * elapsed) * (1f - t) * impactStrength;
+        float deflection = impactOffset * slide;
+
+        // Opposing fronts dive and recoil. A rear-ended vehicle surges ahead and squats.
+        Vector3 playerSlide = new Vector3(-0.65f * deflection, 0f, (headOn ? -0.8f : 0.38f) * slide);
+        Vector3 otherSlide = new Vector3(0.75f * deflection, 0f, (headOn ? 0.68f : 1.65f) * slide);
+        float playerPitch = (headOn ? 15f : 10f) * bounce;
+        float otherPitch = (headOn ? 13f : -9f) * bounce;
+        float roll = impactOffset * 12f * bounce;
+        ApplyCrashPose(transform, playerAtImpact, playerSlide, playerPitch, -15f * deflection, roll);
+        if (struckVehicle != null)
+            ApplyCrashPose(struckVehicle, trafficAtImpact, otherSlide, otherPitch,
+                (headOn ? -16f : -22f) * deflection, headOn ? roll : -roll);
+    }
+
+    private static void ApplyCrashPose(Transform vehicle, Pose start, Vector3 skid, float pitch, float yaw, float roll)
+    {
+        // Lift the pivot as the body tips around its wheels.
+        skid.y = (Mathf.Abs(pitch) * 0.8f + Mathf.Abs(roll) * 0.45f) * Mathf.Deg2Rad;
+        Quaternion rotation = Quaternion.AngleAxis(yaw, Vector3.up) * start.rotation * Quaternion.Euler(pitch, 0f, roll);
+        vehicle.SetPositionAndRotation(start.position + skid, rotation);
     }
 
     public void ResumeAfterCrash()
@@ -427,11 +454,12 @@ public class CollisionHandler : MonoBehaviour
         StopAllCoroutines();
 
         crashed = false;
-        cinematic = false;
-        movingToStatic = false;
-        trauma = 0f;
+        transform.SetPositionAndRotation(playerAtImpact.position, playerAtImpact.rotation);
+        struckVehicle = null;
+        if (cameraFollow != null) cameraFollow.EndTrafficShot();
         lastRearContact = -10f;
         nextSideImpact = 0f;
+        touching.Clear();
         previousTrafficRects.Clear();
         hasPreviousCollisionFrame = false;
 
@@ -449,68 +477,9 @@ public class CollisionHandler : MonoBehaviour
         }
     }
 
-    private void BeginPush(Vector3 pos, Quaternion rot)
-    {
-        basePos = pos;
-        baseRot = rot;
-        camVelocity = Vector3.forward * pushSpeed;
-        camVelocityRef = Vector3.zero;
-        trauma = 1f;
-        cinematicTimer = 0f;
-    }
-
-    private void UpdateCinematic()
-    {
-        float dt = Time.deltaTime;
-
-        if (movingToStatic)
-        {
-            transitionT += dt / cameraToStaticTime;
-            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(transitionT));
-
-            cameraFollow.GetStaticPose(out Vector3 staticPos, out Quaternion staticRot);
-            camTf.SetPositionAndRotation(
-                Vector3.Lerp(transitionFromPos, staticPos, k),
-                Quaternion.Slerp(transitionFromRot, staticRot, k));
-
-            if (transitionT >= 1f)
-            {
-                movingToStatic = false;
-                BeginPush(staticPos, staticRot);
-            }
-            return;
-        }
-
-        cinematicTimer += dt;
-
-        if (cinematicTimer > cameraHoldTime)
-            camVelocity = Vector3.SmoothDamp(camVelocity, Vector3.zero, ref camVelocityRef, cameraStopTime);
-        basePos += camVelocity * dt;
-
-        float rumble = slideRumble * Mathf.Clamp01(car.CurrentSpeedKmph / startSpeedKmph);
-        trauma = Mathf.Max(rumble, trauma - traumaDecay * dt);
-        shakeTime += dt * shakeFrequency;
-
-        float s = trauma * trauma;
-        Vector3 offset = new Vector3(Noise(0f), Noise(10f), Noise(20f)) * (maxShakeOffset * s);
-        Vector3 euler = new Vector3(Noise(30f), Noise(40f), Noise(50f)) * (maxShakeAngle * s);
-
-        camTf.SetPositionAndRotation(basePos + baseRot * offset, baseRot * Quaternion.Euler(euler));
-    }
-
-    private float Noise(float seed)
-    {
-        return Mathf.PerlinNoise(seed, shakeTime) * 2f - 1f;
-    }
-
     private IEnumerator GameOverRoutine()
     {
-        while (movingToStatic) yield return null;
-
-        float startSpeed = Mathf.Max(0.01f, camVelocity.z);
-
-        while (cinematicTimer < maxCinematicTime && camVelocity.z > startSpeed * fadeStartSpeedFraction)
-            yield return null;
+        while (cameraFollow != null && cameraFollow.ShotActive) yield return null;
 
         if (gameOverUI != null)
         {
